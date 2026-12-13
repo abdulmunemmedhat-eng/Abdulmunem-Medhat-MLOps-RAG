@@ -667,6 +667,13 @@ class Rag:
                 score += 0.10
             if "number" in kinds and NUMBER_RE.search(text):
                 score += 0.10
+            if "number" in kinds:
+                # "89 tools" beats "80 student guides" when the question asks about
+                # tools: the number has to sit next to the word it counts
+                num_pos = [j for j, t in enumerate(toks_list) if re.search(r"\d", t)]
+                if num_pos and positions:
+                    gap = min(abs(a - b) for a in num_pos for b in positions)
+                    score += 0.06 / (1.0 + gap)
             if "who" in kinds and has_person(text):
                 score += 0.12
             if "why" in kinds and REASON_RE.search(text):
