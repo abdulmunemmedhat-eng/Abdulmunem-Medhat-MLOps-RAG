@@ -13,6 +13,7 @@ page.  Nothing is generated, so nothing can be invented.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
@@ -523,6 +524,13 @@ class Rag:
         sent_file = base / "sentences.npy"
         if not chunk_file.exists() or not sent_file.exists():
             raise FileNotFoundError("precomputed vectors missing: run tools_build_vectors.py")
+        meta_file = base / "meta.json"
+        if meta_file.exists():
+            meta = json.loads(meta_file.read_text())
+            want = hashlib.sha256(CHUNKS.read_bytes()).hexdigest()[:16]
+            if meta.get("chunks_jsonl_sha256_16") != want:
+                raise ValueError(
+                    "precomputed vectors are from a different corpus; rebuild with tools_build_vectors.py")
         chunks = np.load(chunk_file)
         sents = np.load(sent_file)
         if chunks.shape[0] != len(self.chunks) or sents.shape[0] != len(self.sents):
@@ -557,12 +565,26 @@ class Rag:
         norm = float(np.linalg.norm(vec))
         return vec / norm if norm else None
 
+    def cache_key(self) -> str:
+        """A key for the vector cache: the corpus plus every setting that changes
+        an embedding. Without it a cache left over from an earlier build with the
+        same chunk count is silently reused."""
+        from . import chunk as chunk_mod
+
+        digest = hashlib.md5()
+        digest.update(CHUNKS.read_bytes())
+        digest.update(f"|{chunk_mod.MAX_CHARS}|{chunk_mod.MAX_TABLE_CHARS}".encode())
+        digest.update(b"|title2|label1|body1")
+        digest.update(DENSE_MODEL.encode())
+        return digest.hexdigest()[:8]
+
     def _load_dense(self):
         import numpy as np
         from sentence_transformers import SentenceTransformer
 
         INDEX.mkdir(exist_ok=True)
-        vec_file = INDEX / "chunks_e5small.npy"
+        key = self.cache_key()
+        vec_file = INDEX / f"chunks_e5small_{key}.npy"
         self.model = SentenceTransformer(DENSE_MODEL, device="cpu")
         if vec_file.exists():
             vecs = np.load(vec_file)
@@ -573,7 +595,7 @@ class Rag:
             self.vecs = self.model.encode(passages, normalize_embeddings=True,
                                           batch_size=16, show_progress_bar=False)
             np.save(vec_file, self.vecs)
-        sent_file = INDEX / "sentences_e5small.npy"
+        sent_file = INDEX / f"sentences_e5small_{key}.npy"
         if sent_file.exists():
             sv = np.load(sent_file)
             if sv.shape[0] == len(self.sents):
