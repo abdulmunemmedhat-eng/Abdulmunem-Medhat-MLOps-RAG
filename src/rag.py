@@ -205,27 +205,81 @@ class BM25:
 
 
 class Rag:
-    def __init__(self, use_dense: bool = True):
+    def __init__(self, use_dense: bool = True, use_static_vectors: bool = False):
         self.chunks = [json.loads(l) for l in CHUNKS.read_text().splitlines() if l.strip()]
         self.docs = [tokenize(c["text_norm"]) for c in self.chunks]
         self.bm25 = BM25(self.docs)
         # sentence-level index: an extractive answer should quote one sentence
         self.sents = []
-        for chunk in self.chunks:
+        for chunk_idx, chunk in enumerate(self.chunks):
             sents = _sentences(chunk["text"])
             for i, sent in enumerate(sents):
                 nxt = sents[i + 1] if i + 1 < len(sents) else None
-                self.sents.append({"text": sent, "chunk": chunk, "next": nxt})
+                self.sents.append({"text": sent, "chunk": chunk, "next": nxt,
+                                   "chunk_idx": chunk_idx})
         self.vocab = {t for doc in self.docs for t in doc}
         self.sent_bm25 = BM25([tokenize(s["text"]) for s in self.sents])
         self.model = None
         self.vecs = None
         self.sent_vecs = None
+        self.static_vectors = False
+        self.term_sents: dict[str, list[int]] = {}
         if use_dense:
             try:
                 self._load_dense()
             except Exception as exc:  # dense is optional; BM25 still works
                 print(f"[warn] dense retrieval disabled: {exc}")
+        elif use_static_vectors:
+            self._load_static_vectors()
+
+    def _load_static_vectors(self) -> None:
+        """Vectors computed offline and committed under data/index.
+
+        The deployed app runs on a free CPU host: it must not download a model,
+        so the chunk and sentence embeddings are read from disk and a query is
+        placed in the same space by averaging the sentences that contain its
+        terms.
+        """
+        import numpy as np
+
+        base = INDEX.parent / "data" / "index"
+        chunk_file = base / "chunks.npy"
+        sent_file = base / "sentences.npy"
+        if not chunk_file.exists() or not sent_file.exists():
+            raise FileNotFoundError("precomputed vectors missing: run tools_build_vectors.py")
+        chunks = np.load(chunk_file)
+        sents = np.load(sent_file)
+        if chunks.shape[0] != len(self.chunks) or sents.shape[0] != len(self.sents):
+            raise ValueError(
+                f"vector files do not match the corpus ({chunks.shape[0]}/{len(self.chunks)} chunks, "
+                f"{sents.shape[0]}/{len(self.sents)} sentences); rebuild with tools_build_vectors.py")
+        self.vecs = chunks
+        self.sent_vecs = sents
+        self.static_vectors = True
+        for i, sent in enumerate(self.sents):
+            for tok in set(tokenize(sent["text"])):
+                self.term_sents.setdefault(tok, []).append(i)
+
+    def _query_vector(self, q: Query):
+        """Query embedding without an encoder: weighted mean of matching sentence vectors."""
+        import numpy as np
+
+        if self.sent_vecs is None:
+            return None
+        acc = np.zeros(self.sent_vecs.shape[1], dtype=np.float32)
+        total = 0.0
+        for term in q.terms:
+            idxs = self.term_sents.get(term)
+            if not idxs:
+                continue
+            weight = self.bm25.idf.get(term, 1.0)
+            acc += weight * self.sent_vecs[idxs].mean(axis=0)
+            total += weight
+        if total == 0.0:
+            return None
+        vec = acc / total
+        norm = float(np.linalg.norm(vec))
+        return vec / norm if norm else None
 
     def _load_dense(self):
         import numpy as np
@@ -265,7 +319,12 @@ class Rag:
                 results[i]["rrf"] += 1.0 / (60 + rank)
         if self.vecs is not None:
             import numpy as np
-            qv = self.model.encode(["query: " + q.text], normalize_embeddings=True)[0]
+            if self.static_vectors:
+                qv = self._query_vector(q)
+                if qv is None:
+                    return sorted(results.values(), key=lambda r: (-r["rrf"], -r["dense"]))[:k]
+            else:
+                qv = self.model.encode(["query: " + q.text], normalize_embeddings=True)[0]
             sims = self.vecs @ qv
             d_order = np.argsort(-sims)[:k * 3]
             for rank, i in enumerate(d_order):
@@ -319,7 +378,15 @@ class Rag:
     # ------------------------------------------------------------ answer
     def score_sentences(self, q: Query) -> list[dict]:
         """Score every sentence: dense similarity + idf coverage + answer-type hints."""
-        if self.model is not None and self.sent_vecs is not None:
+        chunk_sims = None
+        if self.static_vectors and self.sent_vecs is not None:
+            qv = self._query_vector(q)
+            if qv is not None:
+                sims = self.sent_vecs @ qv
+                chunk_sims = self.vecs @ qv
+            else:
+                sims = [0.0] * len(self.sents)
+        elif self.model is not None and self.sent_vecs is not None:
             qv = self.model.encode(["query: " + q.text], normalize_embeddings=True)[0]
             sims = self.sent_vecs @ qv
         else:  # BM25-only mode: no dense scores to add
@@ -339,7 +406,11 @@ class Rag:
             stoks = set(tokenize(text))
             matched = terms & stoks
             cov = sum(idf.get(t, 1.0) for t in matched) / total_idf
-            score = float(sims[i]) + (0.30 * cov if self.model is not None else 1.0 + 0.30 * cov)
+            has_semantic = self.model is not None or self.static_vectors
+            score = float(sims[i]) + (0.30 * cov if has_semantic else 1.0 + 0.30 * cov)
+            if chunk_sims is not None:
+                # prefer a sentence from the passage that matches the question best
+                score += 0.20 * float(chunk_sims[sent.get("chunk_idx", 0)])
             is_ar = bool(re.search(r"[\u0600-\u06FF]", text))
             if is_ar == (q.lang == "ar"):
                 score += 0.05

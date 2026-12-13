@@ -1,0 +1,7 @@
+# Extra dependencies for the full local pipeline (cleaning, indexing, evaluation).
+# Install the CPU build of torch first, it is far smaller than the default wheel:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+-r requirements.txt
+pymupdf>=1.24
+pdfplumber>=0.11
+sentence-transformers>=3.0
