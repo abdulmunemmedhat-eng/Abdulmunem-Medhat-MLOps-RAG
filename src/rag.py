@@ -139,6 +139,7 @@ EN_SYNONYMS = {
     "stays": ["remain", "بتفضل"],
     "stored": ["drive", "folder", "تتخزن"],
     "accepted": ["acceptance", "قبول", "القبول"],
+    "after": ["بعد"], "before": ["قبل"],
     "start": ["roadmap", "recommend", "أبدأ"],
     "verify": ["verification", "certificate"],
     "tools": ["tool", "guides"], "guide": ["guides", "tool"],
