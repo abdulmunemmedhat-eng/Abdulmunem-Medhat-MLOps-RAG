@@ -536,9 +536,14 @@ class Rag:
             return 0.0
         unknown = 0
         for tok in content:
-            forms = {tok, stem(tok), strip_ar_prefix(tok)} | set(LEXICON.get(tok, [])) \
-                | set(EN_TO_AR.get(tok, [])) | set(SYNONYMS.get(tok, [])) \
-                | set(EN_SYNONYMS.get(tok, [])) | set(EGY2MSA.get(tok, "").split())
+            variants = {tok, stem(tok), strip_ar_prefix(tok), stem(strip_ar_prefix(tok))}
+            forms = set(variants)
+            for v in variants:
+                forms |= set(LEXICON.get(v, [])) | set(EN_TO_AR.get(v, [])) \
+                    | set(SYNONYMS.get(v, [])) | set(EN_SYNONYMS.get(v, []))
+                mapped = EGY2MSA.get(v)
+                if mapped:
+                    forms |= {mapped, stem(mapped)}
             if not any(f in self.vocab for f in forms):
                 unknown += 1
         return unknown / len(content)
