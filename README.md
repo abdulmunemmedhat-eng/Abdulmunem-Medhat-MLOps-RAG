@@ -14,7 +14,7 @@ data/raw/mlops-mena-knowledge-base-messy.pdf
   └─ clean/kb.jsonl   clean blocks (also clean/kb.md, clean/flags.jsonl)
   └─ src/chunk.py     chunks with section title + page metadata -> clean/chunks.jsonl
   └─ src/rag.py       BM25 + multilingual-e5-small, RRF fusion, extractive answer
-  └─ eval/run_eval.py 26 questions -> eval/results.csv + eval/results.md
+  └─ eval/run_set.py   any set -> a pass/fail table (eval/questions30.jsonl is the 30-question set)
 ```
 
 ## Why the extraction is hybrid
@@ -115,26 +115,56 @@ SovereignEG specifics, from their docs (sovereigneg.com/docs, /docs/quickstart,
 
 ## Evaluation
 
-Full tables: `eval/results.md` (dev), `eval/validation_results.md`,
-`eval/validation2_results.md` (held-out), `reports/llm_comparison.md` (same five questions
-with and without the LLM). Summary of the runs made so far:
+Every set is run with the same harness: `python eval/run_set.py eval/<set>.jsonl <out.md>`.
+Full tables: `reports/eval30_before.md` and `reports/eval30_after.md` (tuning set),
+`eval/results.md` (dev), `eval/validation_results.md` and `eval/validation2_results.md`
+(held-out), `reports/llm_comparison.md` (five questions with and without the LLM).
 
-| set | questions | passed | note |
-|---|---|---|---|
-| dev | 26 | 19 | used for tuning, so a regression test rather than an accuracy estimate |
-| held-out 1 | 14 | 9 | written after tuning, run once, frozen |
-| held-out 2 | 14 | 5 | written after the refusal fix, run once, frozen |
-| five questions, extractive | 5 | 2 | one answer partial |
-| five questions, LLM (SovereignEG) | 5 | 5 | every citation checked against the PDF page |
+| set | questions | before the sentence-scorer rework | after | note |
+|---|---|---|---|---|
+| tuning set (15 Egyptian Arabic + 15 English, 4 out of scope) | 30 | 12 | **20** | written for this rework, so it is a tuning set, not an accuracy estimate |
+| dev | 26 | 19 | 16 | was used for tuning earlier; regression test |
+| held-out 1 | 14 | 9 | 8 | frozen, never tuned on |
+| held-out 2 | 14 | 5 | 6 | frozen, never tuned on |
+| five questions, extractive | 5 | 2 | 2 | one answer partial |
+| five questions, LLM (SovereignEG) | 5 | 5 | 5 | every citation checked against the PDF page |
 
-The weakest part is out-of-scope detection without an LLM: the BM25 and dense score
-distributions of in-scope and out-of-scope questions overlap, so a threshold cannot
-separate them. With the LLM layer the same five questions are answered or refused
-correctly, because the model reads the passages instead of a score.
+In-scope / out-of-scope split after the rework: tuning set 16/26 in scope and 4/4 out of
+scope (before: 9/26 and 3/4); dev 12/22 and 4/4; held-out 1 4/10 and 4/4; held-out 2
+2/10 and 4/4.
 
-## Deploy (Phase 2 - not built yet)
+Read the four numbers honestly: the rework is +8 on the set it was built for, +1 on
+held-out 2, -1 on held-out 1 and -3 on dev. dev is the set the first scorer was tuned
+against, so it is the set that flatters the old code; the two held-out sets, which were
+never tuned on, move by one question each. What the rework reliably fixed is the failure
+it aimed at: a question whose answer sentence is in the index but loses to a sentence
+that merely shares a word with it (Egyptian Arabic went 3/15 -> 9/15 on the tuning set).
+It did not make retrieval smarter, and it does not close the gap on questions whose
+answer is only stated in the other language.
 
-Nothing is deployed in this phase. The shape it is meant to take, per the brief:
+The weakest parts, measured:
+
+* Cross-language answers: when the fact exists only in Arabic and the question is in
+  English (or the reverse), the scorer can still miss it. `u05` (recordings removed after
+  48 hours, stated in Arabic on page 13/16) fails this way.
+* Two-number pages: when a page carries both a stale and a current figure, the current
+  one is preferred but not always (`u02`: 89 tool guides vs "80 student guides added in
+  October" on the same page).
+* Out-of-scope detection without an LLM is still threshold work: 4/4 on the tuning set
+  and on all three older sets, but the BM25 and dense score distributions of in-scope and
+  out-of-scope questions overlap, so a new out-of-scope question can still slip through.
+  With the LLM layer the model reads the passages and refuses correctly.
+* Questions whose wording is generic ("what services do you offer companies?") still pick
+  a sentence that repeats the words instead of the services list (`t13`).
+
+## Deploy
+
+A free Streamlit Community Cloud demo of the extractive assistant is set up from this
+repository (`app.py`, no key, no secret): see `DEPLOY.md` for the steps and what the host
+needs. The deployed app runs the same `Rag(use_static_vectors=True)` path, so it downloads
+no model and answers at $0.
+
+The shape a hosted service is meant to take, per the brief:
 
 1. `uvicorn` service exposing one endpoint that calls `Rag().answer(question)`; the
    `Rag` object is built once at start-up, not per request.
@@ -164,23 +194,28 @@ pure-Python BM25. No API, no key, $0/month. Embeddings are cached in `index/`.
 * Retrieval: hybrid BM25 + e5-small, cross-lingual, works without a key.
 * Answers: extractive - the quoted sentence comes from the cited chunk, so a citation
   always points at the chunk the sentence came from. No generation, so no invented facts.
-* Dev test set: 26 questions (11 English, 8 MSA Arabic, 4 Egyptian Arabic, 4 out of scope).
-  Latest run: 20/26 pass (EN 10/11, MSA 7/8, Egyptian 0/4, out of scope 4/4). This set was
-  used for tuning, so it is a regression test, not an accuracy estimate.
-* Held-out sets, measured separately and frozen (see `reports/validation_summary.md`):
-  dev 19/26 (in-scope 15/22, out-of-scope 4/4), validation 1 9/14 (5/10, 4/4),
-  validation 2 5/14 (3/10, 2/4). Out-of-scope detection is the weak part: the BM25 and
-  dense score distributions of in-scope and out-of-scope questions overlap, so no
-  threshold separates them cleanly. Those three runs were made before the Arabic
-  reconstruction fix above and were not re-run afterwards (they are frozen).
-  See `eval/results.md` for pass/fail per question.
-  Remaining failures: e01 quotes the academy speakers list (page 8) where the founder is
-  also named, instead of the team page (5); a01 answers a general sentence from the
-  About page instead of the founder sentence; the four Egyptian-Arabic questions pick a
-  sentence that shares a word with the question but is not the answer (g01 course price,
-  g02 book-club presenter, g03 certificate rule, g04 where to ask). Retrieval is not the
-  problem there: the answer sentences are in the index (e.g. "آية ناصر سلامة" on page 5,
-  "كورس الـ MLOps Practitioner مجانى" on page 10); the sentence scorer is.
+* Sentence scorer (the extractive answer path): every candidate sentence is scored on
+  IDF-weighted coverage of the question's content words, an F1 of that coverage against
+  the sentence's length, how tightly the matched words sit together, whether the section
+  title answers the question, and whether the sentence carries the kind of fact asked for
+  (a place, a date, a number, a person, a reason, a yes/no). Navigation lines, cookie and
+  legal boilerplate, table header rows, numbered section headings and rows marked as old
+  are pushed down. Egyptian Arabic is mapped to MSA before retrieval (`فين -> أين`,
+  `كام -> كم`, `امتى -> متى`, `مين -> من`, `ليه -> لماذا`, `ازاي -> كيف`) and colloquial
+  vocabulary is mapped to the words the documents use (`تول جايد -> tool guide`,
+  `كونسلتيشن -> consultation`). Nothing is downloaded and no key is used.
+* Measured after that rework: tuning set 20/30, dev 16/26 (in-scope 12/22, out-of-scope
+  4/4), held-out 1 8/14 (4/10, 4/4), held-out 2 6/14 (2/10, 4/4). Before the rework the
+  same sets were 12/30, 19/26, 9/14 and 5/14. The full before/after tables are
+  `reports/eval30_before.md` and `reports/eval30_after.md`; the three older sets were run
+  again after the change and their tables are in `eval/`. dev is the set the first scorer
+  was tuned on, so its drop is the price of a scorer built for a different failure mode;
+  the two held-out sets, never tuned on, move by one question each (see the Evaluation
+  section for the honest reading).
+* Remaining Egyptian-Arabic failures on the tuning set: `t07` certificate language (the
+  sentence exists on page 8 but a refund sentence wins), `t12` consultation availability
+  (refused although "حاليا مفيش خبراء متاحين للحجز" is on page 17), `t13` company services
+  (a sentence that repeats "community/services/companies" beats the services list).
 * Page numbers in this file: the printed footers on physical pages 16 and 17 are swapped
   (page 16 prints "Page 17 / 19", page 17 prints "Page 16 / 19"). Citations use the
   physical PDF page. The eval key was corrected for four questions after checking the PDF.

@@ -42,7 +42,7 @@ EGY_FUNCTION = set("""هتكون هيكون تكون يكون كانت كان ه
 بقى بقي شوف قول قولي وريني خلي خليني نفس نفسي لوما لولا""".split())
 AR_STOP = set("""في من على عن الى إلى مع هذا هذه ذلك تلك التي الذي هو هي هم ان أن إن ما لا لم لن قد كل بعض غير بين او أو و ثم
 كان كانت يكون تكون هل ماذا كيف لماذا متى اين أين كم اي أي ده دي دا الي اللي يعني ممكن فيه فين ايه إيه مين ازاي إزاي بكام كام ليه
-عايز عاوز عندكم عندنا بتاع بتاعة بتاعه""".split())
+عايز عاوز عندكم عندنا بتاع بتاعة بتاعه علي الي اللي نفس دا ده دي""".split())
 
 
 # ---------------------------------------------------------------- query side
@@ -81,6 +81,131 @@ EN_TO_AR = {
 EGYPTIAN = set("""مين ايه إيه فين امتى ازاي إزاي بكام كام ليه عايز عاوز فيه ده دي دا اللي يعني بتاع
 بتاعة بتاعه خالص كده عشان علشان مش""".split())
 
+# Egyptian colloquial -> MSA.  The corpus is written in MSA and English, so the
+# question has to reach it in the form the documents use.  Query side only: the
+# documents are never rewritten.
+EGY2MSA = {
+    "فين": "أين", "امتى": "متى", "إمتى": "متى", "كام": "كم", "بكام": "بكم",
+    "مين": "من", "ليه": "لماذا", "ايه": "ما", "إيه": "ما", "ازاي": "كيف",
+    "إزاي": "كيف", "عايز": "أريد", "عاوز": "أريد", "محتاج": "أريد",
+    "دلوقتي": "الآن", "فيه": "يوجد", "عندهم": "لديهم", "بتاع": "خاص",
+    "أحسن": "أفضل", "احسن": "أفضل", "لسه": "مازال", "كويس": "جيد",
+}
+
+# Colloquial and domain vocabulary that the corpus spells differently, mapped to
+# the words the documents actually contain.
+SYNONYMS = {
+    "تسجيل": ["recording"], "تسجيلات": ["recording", "recordings"],
+    "تخزن": ["stored", "drive"], "بيتخزن": ["stored", "drive"],
+    "كونسلتيشن": ["consultation"], "استشارة": ["consultation"],
+    "تول": ["tool", "tools"], "جايد": ["guide", "guides"],
+    "سيشن": ["session"], "سيشنز": ["sessions"],
+    "لغة": ["language", "english"], "بيدرس": ["instructor", "teach"],
+    "يدرس": ["instructor"], "بيدرّس": ["instructor"],
+    "شركات": ["companies", "business"], "شركة": ["company"],
+    "وسيلة": ["method"], "بترجع": ["refund", "return"], "ترجع": ["refund", "return"],
+    "متاح": ["available"], "موجود": ["available"],
+    "شريك": ["partner"], "شركاء": ["partner", "partners"],
+    "تاجلاين": ["tagline"], "شعار": ["tagline"],
+    "أتحقق": ["verify"], "اتحقق": ["verify"], "أتحققمن": ["verify"],
+    "خلفية": ["background"], "خبرة": ["experience", "background"],
+    "خدمه": ["service"], "خدمات": ["services", "outsourcing", "training"],
+    "فلوس": ["refund", "payment", "money"], "فلوسي": ["refund", "payment"],
+    "مؤسس": ["founder"], "مؤسسة": ["founder"],
+    "مدرب": ["instructor"], "بيدرب": ["instructor"],
+    "كاتب": ["author"], "كاتبه": ["author"], "مؤلف": ["author"],
+    "بيقروه": ["reads", "book"], "بيقرا": ["reads"],
+    "بداية": ["start"], "نهاية": ["end"], "بعدين": ["after"],
+    "بتطلع": ["issued", "issue"], "بيطلع": ["issued"],
+    "أحصل": ["get", "issued", "obtain"], "احصل": ["get", "issued", "obtain"], "لغه": ["language", "english"],
+    "لغات": ["language"], "بيقدم": ["offers", "services", "provides"],
+    "بتقدم": ["offers", "provides"], "بيتاح": ["available"], "الحجز": ["booking"],
+    "الفيديو": ["video"], "فيديو": ["video"],
+}
+
+# English side: plain synonyms so a question uses the corpus wording.
+EN_SYNONYMS = {
+    "venue": ["location", "place", "campus", "assiut"],
+    "location": ["venue", "place", "where"],
+    "teacher": ["instructor"], "trainer": ["instructor"],
+    "recordings": ["recording", "youtube", "drive"],
+    "verify": ["verification", "certificate"],
+    "tools": ["tool", "guides"], "guide": ["guides", "tool"],
+    "partners": ["partner", "zomra", "devisionx", "datacamp"],
+    "founder": ["founded", "aya"],
+    "background": ["experience", "prerequisite", "requirements"],
+    "cancel": ["refund", "cancellation"],
+    "deadline": ["date", "when"],
+}
+
+# What kind of answer the question asks for, so a sentence that carries that
+# kind of fact is preferred over one that merely repeats the topic words.
+PLACE_RE = re.compile(
+    r"google meet|youtube live|drive|folder|cairo|assiut|badr university|remote|on-site|on site"
+    r"|online|platform|أسيوط|جامعة بدر|القاهرة|جوجل ميت|يوتيوب|فولدر|منصة|داخل الموقع"
+    r"|https?://|\b[a-z0-9-]+\.(?:com|org|io|app|net)\b", re.I)
+DATE_RE = re.compile(
+    r"\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d+\s*(?:day|week|month|hour|min)"
+    r"|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
+    r"|يناير|فبراير|مارس|أبريل|ابريل|مايو|يونيو|يوليو|أغسطس|اغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر"
+    r"|يوم|أسبوع|اسبوع|ساعة|شهر|دقيقة", re.I)
+NUMBER_RE = re.compile(r"\d|egp|جنيه|free|مجان|ببلاش|price|cost", re.I)
+PERSON_RE = re.compile(
+    r"founder|director|lead\b|instructor|presenter|engineer|professor|author"
+    r"|مؤسس|مؤسسة|قائد|مدرب|مقدم|مهندس|كاتب|أ\.|م\.", re.I)
+REASON_RE = re.compile(r"because|so that|funds|funded|why|عشان|علشان|لأن|لان|بسبب|حتى", re.I)
+YESNO_RE = re.compile(
+    r"\byes\b|\bno\b|\bnot\b|never|none|مفيش|لا يوجد|أيوه|ايوه|نعم|غير متاح|متاح|مش متاح", re.I)
+STALE_RE = re.compile(r"\bOLD\b|old homepage|snapshot|outdated|older than|no longer|previously"
+                      r"|نسخة قديمة|قديم", re.I)
+BOILER_RE = re.compile(
+    r"cookie|ملفات تعريف الارتباط|accept all|reject non-essential|lorem|incididunt|consent"
+    r"|privacy policy|all rights reserved|skip to content|sign in|log in|terms of use", re.I)
+
+
+def _fold_keys(table: dict[str, list[str]]) -> dict[str, list[str]]:
+    """search_form() turns ة into ه and drops hamza forms; fold the table keys
+    the same way so a colloquial spelling still finds its synonyms."""
+    from .normalize import fold_arabic
+
+    out: dict[str, list[str]] = {}
+    for key, vals in table.items():
+        out[fold_arabic(key)] = vals
+        out.setdefault(key, vals)
+    return out
+
+
+EGY2MSA = _fold_keys(EGY2MSA)  # type: ignore[assignment]
+SYNONYMS = _fold_keys(SYNONYMS)
+EN_SYNONYMS = _fold_keys(EN_SYNONYMS)
+LEXICON = _fold_keys(LEXICON)
+EN_TO_AR = _fold_keys(EN_TO_AR)
+
+# adverbs and fillers that carry no content for retrieval
+EGY_FUNCTION |= {"دلوقتي", "دلوقتى", "كمان", "برضو", "بس", "خلاص", "أوي", "اوي"}
+EGY_FILLER = {"ولا", "لأ", "لا", "دلوقتي", "دلوقتى", "كمان", "برضو", "خلاص", "أوي", "اوي",
+              "جدا", "قوي", "يعني", "بس", "لسه", "تاني", "كده", "كدا", "قد", "ايه"}
+
+
+def question_kinds(text: str) -> list[str]:
+    t = text.lower()
+    kinds = []
+    if re.search(r"\bwhere\b|فين|أين|اين", t):
+        kinds.append("where")
+    if re.search(r"\bwhen\b|امتى|إمتى|متى|deadline|موعد", t):
+        kinds.append("when")
+    if re.search(r"\bhow many\b|\bhow much\b|كام|كم|بكام|price|cost|سعر", t):
+        kinds.append("number")
+    if re.search(r"\bwho\b|مين", t):
+        kinds.append("who")
+    if re.search(r"\bwhy\b|ليه|لماذا", t):
+        kinds.append("why")
+    if re.search(r"\bdo i\b|\bcan i\b|\bis (it|there)\b|\bdoes\b|هل|ولا لأ|ولا لا", t):
+        kinds.append("yesno")
+    if re.search(r"\bhow long\b|how many (days|weeks|hours)|كام (يوم|ساعة|أسبوع)|قد ايه|قدإيه", t):
+        kinds.append("duration")
+    return kinds
+
 # Refusal thresholds.  Chosen from the score spread of the dev set only:
 # every in-scope dev question has best_dense >= 0.80, the out-of-scope ones 0.78-0.84
 # but with content words the corpus has never seen.
@@ -117,24 +242,53 @@ class Query:
     bm25_query: str
     raw_terms: list[str] = field(default_factory=list)
     unknown_ratio: float = 0.0
+    # one group per content word of the question: the word itself, its MSA form
+    # and its known translations.  A group counts as covered when any member
+    # appears in a sentence, so an Arabic question can be answered by an English
+    # sentence without the other Arabic words being lost.
+    groups: list[list[str]] = field(default_factory=list)
+    kinds: list[str] = field(default_factory=list)
 
 
 def analyze(question: str) -> Query:
     norm = search_form(question)
-    tokens = [t for t in norm.split() if t not in STOP and t not in AR_STOP]
+    tokens = [t for t in norm.split()
+              if t not in STOP and t not in AR_STOP and t not in EGY_FILLER]
     arabic = bool(re.search(r"[\u0600-\u06FF]", question))
     lang = "ar" if arabic else "en"
     egyptian = arabic and any(w in EGYPTIAN for w in norm.split())
-    expanded = list(tokens)
-    for tok in list(tokens):
-        for form in (tok, strip_ar_prefix(tok)):
-            # the bare form (after removing ال/بال/لل...) has to be searchable too
-            expanded.append(form)
-            expanded += LEXICON.get(form, [])
-            expanded += EN_TO_AR.get(form, [])
+
+    # colloquial -> MSA, then the MSA word is treated like any other token
+    mapped = [EGY2MSA.get(t, t) for t in tokens]
+    expanded = list(tokens) + [m for m in mapped if m not in tokens]
+
+    groups: list[list[str]] = []
+    for tok, msa in zip(tokens, mapped):
+        members: list[str] = []
+        for form in (tok, msa, strip_ar_prefix(tok)):
+            members.append(form)
+            members += LEXICON.get(form, [])
+            members += EN_TO_AR.get(form, [])
+            members += SYNONYMS.get(form, [])
+            members += EN_SYNONYMS.get(form, [])
             for key, vals in LEXICON.items():
                 if form in vals:
-                    expanded.append(key)
+                    members.append(key)
+        for key, vals in SYNONYMS.items():
+            if form in vals:
+                members.append(key)
+        for key, vals in EN_SYNONYMS.items():
+            if form in vals:
+                members.append(key)
+        dedup, seen_g = [], set()
+        for m in members:
+            s = stem(m)
+            if s not in seen_g:
+                seen_g.add(s)
+                dedup.append(s)
+        expanded += dedup
+        groups.append(dedup)
+
     seen, ordered = set(), []
     for t in expanded:
         if t not in seen:
@@ -143,12 +297,23 @@ def analyze(question: str) -> Query:
     raw = [stem(t) for t in tokens]
     ordered = [stem(t) for t in ordered]
     return Query(text=question, lang=lang, egyptian=egyptian, terms=ordered,
-                 bm25_query=" ".join(ordered), raw_terms=raw)
+                 bm25_query=" ".join(ordered), raw_terms=raw, groups=groups,
+                 kinds=question_kinds(question))
 
 
 # ---------------------------------------------------------------- index side
+AR_SUFFIXES = ("ين", "ون", "ات")
+
+
 def stem(token: str) -> str:
-    """Crude suffix stripping so 'founded' matches 'founder' (EN) and light Arabic folding."""
+    """Crude suffix stripping so 'founded' matches 'founder' (EN) and light Arabic folding.
+
+    Arabic plurals matter as much: 'متاحين' has to match 'متاح', or a sentence
+    that answers the question is invisible to it.
+    """
+    for suffix in AR_SUFFIXES:
+        if token.endswith(suffix) and len(token) - len(suffix) >= 3:
+            return token[: -len(suffix)]
     for suffix in ("ingly", "edly", "ing", "ers", "er", "ed", "es", "s"):
         if token.endswith(suffix) and len(token) - len(suffix) >= 3:
             return token[: -len(suffix)]
@@ -370,14 +535,36 @@ class Rag:
         unknown = 0
         for tok in content:
             forms = {tok, stem(tok), strip_ar_prefix(tok)} | set(LEXICON.get(tok, [])) \
-                | set(EN_TO_AR.get(tok, []))
+                | set(EN_TO_AR.get(tok, [])) | set(SYNONYMS.get(tok, [])) \
+                | set(EN_SYNONYMS.get(tok, [])) | set(EGY2MSA.get(tok, "").split())
             if not any(f in self.vocab for f in forms):
                 unknown += 1
         return unknown / len(content)
 
     # ------------------------------------------------------------ answer
+    def _group_hits(self, groups: list[list[str]], toks: set[str]) -> list[int]:
+        """Indexes of the question's content groups that this sentence covers."""
+        return [i for i, g in enumerate(groups) if any(m in toks for m in g)]
+
+    def _proximity(self, positions: list[int]) -> float:
+        """1.0 when the matched words sit next to each other, 0.0 when spread out."""
+        if len(positions) < 2:
+            return 0.4
+        span = max(positions) - min(positions) + 1
+        return 1.0 / (1.0 + (span - len(positions)) / 6.0)
+
     def score_sentences(self, q: Query) -> list[dict]:
-        """Score every sentence: dense similarity + idf coverage + answer-type hints."""
+        """Score every sentence.
+
+        The score mixes what the sentence is about with what the question asks
+        for: IDF-weighted coverage of the question's content words, how densely
+        they sit in the sentence, how close together they are, whether the
+        sentence comes from a passage whose section title answers the question,
+        and whether the sentence carries the kind of fact asked for (a place, a
+        date, a number, a person, a reason, a yes/no).  Navigation lines,
+        cookie and legal boilerplate, table header rows and bare headings are
+        pushed down.
+        """
         chunk_sims = None
         if self.static_vectors and self.sent_vecs is not None:
             qv = self._query_vector(q)
@@ -391,50 +578,112 @@ class Rag:
             sims = self.sent_vecs @ qv
         else:  # BM25-only mode: no dense scores to add
             sims = [0.0] * len(self.sents)
-        terms = set(q.terms)
+
+        groups = q.groups or [[t] for t in q.terms]
         idf = self.bm25.idf
-        total_idf = sum(idf.get(t, 1.0) for t in terms) or 1.0
-        qt = q.text.lower()
-        wants_duration = bool(re.search(r"how long|how many (days|weeks|hours)|كام وقت|مدة|قد ايه", qt))
-        wants_number = bool(re.search(r"how many|how much|كم|كام|بكام|سعر|price|cost", qt))
-        wants_date = bool(re.search(r"when|date|deadline|امتى|متى|وقت|موعد|تاريخ", qt))
+        gw = [idf.get(g[0], 1.0) for g in groups]
+        total_w = sum(gw) or 1.0
+        kinds = set(q.kinds)
+        has_semantic = self.model is not None or self.static_vectors
         out = []
         for i, sent in enumerate(self.sents):
-            if sent["chunk"]["section"] == "Front matter":
+            chunk = sent["chunk"]
+            if chunk["section"] == "Front matter":
                 continue  # the cover page repeats facts stated in the body
             text = sent["text"]
-            stoks = set(tokenize(text))
-            matched = terms & stoks
-            cov = sum(idf.get(t, 1.0) for t in matched) / total_idf
-            has_semantic = self.model is not None or self.static_vectors
-            score = float(sims[i]) + (0.30 * cov if has_semantic else 1.0 + 0.30 * cov)
+            toks_list = tokenize(text)
+            toks = set(toks_list)
+            hits = self._group_hits(groups, toks)
+            cov = sum(gw[i2] for i2 in hits) / total_w
+
+            # how tightly the matched words sit together inside the sentence
+            positions = []
+            for i2 in hits:
+                pos = [j for j, t in enumerate(toks_list) if t in set(groups[i2])]
+                if pos:
+                    positions.append(min(pos))
+            positions.sort()
+            prox = self._proximity(positions)
+
+            # a short sentence that covers the question beats a long one that
+            # merely mentions the topic: precision = how much of the sentence is
+            # about the question, and the harmonic mean with coverage
+            precision = len(hits) / max(1, len(toks_list))
+            f1 = (2 * cov * precision / (cov + precision)) if (cov + precision) else 0.0
+            density = f1
+
+            # the section title is the document's own label for the passage
+            sec_toks = set(tokenize(chunk["section"]))
+            sec_hits = self._group_hits(groups, sec_toks)
+            sec_cov = sum(gw[i2] for i2 in sec_hits) / total_w
+
+            if has_semantic:
+                score = 0.75 * float(sims[i]) + 0.35 * cov + 0.25 * density + 0.10 * prox
+            else:
+                score = 0.50 * cov + 0.40 * density + 0.10 * prox
+            score += 0.25 * sec_cov
+            # a sentence that does not contain the rarest word of the question is
+            # probably talking about something adjacent, not about what was asked
+            top_group = max(range(len(groups)), key=lambda i2: gw[i2])
+            if top_group not in hits and top_group not in sec_hits:
+                score *= 0.85
             if chunk_sims is not None:
-                # prefer a sentence from the passage that matches the question best
-                score += 0.20 * float(chunk_sims[sent.get("chunk_idx", 0)])
+                score += 0.12 * float(chunk_sims[sent.get("chunk_idx", 0)])
+
+            # answer-type match
+            if "where" in kinds and PLACE_RE.search(text):
+                score += 0.12
+            if "when" in kinds and DATE_RE.search(text):
+                score += 0.10
+            if "duration" in kinds and DATE_RE.search(text):
+                score += 0.10
+            if "number" in kinds and NUMBER_RE.search(text):
+                score += 0.10
+            if "who" in kinds and PERSON_RE.search(text):
+                score += 0.12
+            if "who" in kinds and re.search(r"\b[A-Z][a-z]+ [A-Z][a-z]+", text):
+                score += 0.08  # a capitalised full name is a person
+            if "why" in kinds and REASON_RE.search(text):
+                score += 0.08
+            if "yesno" in kinds and YESNO_RE.search(text):
+                score += 0.10
+
+            if ("number" in kinds or "duration" in kinds) and not re.search(r"\d", text):
+                score *= 0.70  # a price or a length is a number
+            if "who" in kinds and not (PERSON_RE.search(text)
+                                       or re.search(r"\b[A-Z][a-z]+ [A-Z][a-z]+", text)):
+                score *= 0.75
+            if "where" in kinds and not PLACE_RE.search(text):
+                score *= 0.80
+            if "when" in kinds and not DATE_RE.search(text):
+                score *= 0.80
+            if "yesno" in kinds and not YESNO_RE.search(text):
+                score *= 0.85
+
             is_ar = bool(re.search(r"[\u0600-\u06FF]", text))
             if is_ar == (q.lang == "ar"):
-                score += 0.05
-            if wants_duration and re.search(r"\d+\s*(day|week|hour|min|يوم|أيام|أسبوع|ساعة|دقيقة)", text, re.I):
-                score += 0.06
-            if wants_number and re.search(r"\d", text):
-                score += 0.05
-            if wants_number and re.search(r"مجان|free|egp|جنيه|السعر|price|cost|ببلاش", text, re.I):
-                score += 0.06
-            if re.search(r"شهاد|certificate", qt) and re.search(r"80|كويز|quiz|امتحان|watch", text, re.I):
-                score += 0.06
-            if wants_date and re.search(r"\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر", text, re.I):
-                score += 0.05
+                score += 0.03
+
             text_out, moved = text, False
             if _is_question_line(text) and sent.get("next"):
                 text_out, moved = sent["next"], True
                 score += 0.01
             if _is_heading_like(text_out):
-                score -= 0.08
+                score -= 0.60
             if _is_question_line(text_out):
-                score -= 0.10
-            score -= 0.02 * max(0, len(text_out) - 320) / 320
+                score -= 0.12
+            if BOILER_RE.search(text_out):
+                score -= 0.45
+            if _is_table_header(text_out):
+                score -= 0.15
+            if _is_empty_row(text_out):
+                score -= 0.20
+            if STALE_RE.search(text_out):
+                score -= 0.18
+            score -= 0.30 * max(0, len(text_out) - 160) / 160
             out.append({"score": score, "text": text_out, "dense": float(sims[i]),
-                        "cov": round(cov, 3), "chunk": sent["chunk"], "moved": moved})
+                        "cov": round(cov, 3), "chunk": chunk, "moved": moved,
+                        "sec_cov": round(sec_cov, 3)})
         out.sort(key=lambda r: -r["score"])
         return out
 
@@ -527,7 +776,12 @@ class Rag:
         weak_retrieval = best_dense < DENSE_FLOOR and best_bm25 < BM25_FLOOR
         no_real_match = (q.unknown_ratio >= UNKNOWN_CEIL and best_dense < DENSE_SOFT
                          and best_bm25 < BM25_SOFT)
-        if weak_retrieval or no_real_match:
+
+        # most of what was asked about is not in the corpus at all, and the
+        # words it did match are thin: that is a question about something else
+        core_bm25 = max(self.bm25.scores(q.raw_terms), default=0.0)
+        mostly_unknown = q.unknown_ratio >= 0.5 and core_bm25 < BM25_SOFT
+        if weak_retrieval or no_real_match or mostly_unknown:
             return self._idk(q, ranked, scored)
         evidence = _clean_sentence(best["text"])
         chunk = best["chunk"]
@@ -541,6 +795,7 @@ class Rag:
         return {
             "question": question, "lang": q.lang, "egyptian": q.egyptian,
             "answer": f"{note}{evidence}\n\n{citation}", "evidence": evidence,
+            "note": note.strip(),
             "refused": False, "section": chunk["section"], "page": chunk["page"],
             "chunk_id": chunk["chunk_id"], "score": round(best["score"], 3),
             "best_dense": round(best_dense, 3), "best_bm25": round(best_bm25, 2),
@@ -570,10 +825,23 @@ class Rag:
                 "alternatives": [], "mode": "extractive"}
 
 
+ABBREV_RE = re.compile(r"\b(?:eng|dr|mr|mrs|ms|prof|vs|no|inc|ltd|st|approx|e\.g|i\.e)\.$"
+                       r"|[مأد]\.$", re.I)
+
+
 def _sentences(text: str) -> list[str]:
     # the "Table (section X, page N)" line is chunk metadata, not content
     text = re.sub(r"^Table \(section[^)]*\)\s*", "", text, flags=re.M)
     parts = re.split(r"(?<=[.!?؟])\s+|\n+", text)
+    # "Eng. Sameh Amin" is one sentence, not two: glue a fragment that follows
+    # an abbreviation back onto it
+    merged: list[str] = []
+    for part in parts:
+        if merged and ABBREV_RE.search(merged[-1].strip()):
+            merged[-1] = merged[-1].rstrip() + " " + part
+        else:
+            merged.append(part)
+    parts = merged
     out = []
     for part in parts:
         part = part.strip()
@@ -587,13 +855,34 @@ def _is_question_line(text: str) -> bool:
     return t.startswith("Q:") or t.endswith("?") or t.endswith("؟")
 
 
+def _is_table_header(text: str) -> bool:
+    """A row of column names ("Metric | Value | Source") carries no fact."""
+    t = text.strip()
+    if t.count("|") < 2:
+        return False
+    if re.search(r"\d", t):
+        return False
+    return len(t) < 160
+
+
+def _is_empty_row(text: str) -> bool:
+    """A table row whose value cell is just "-" or empty states no fact."""
+    t = text.strip()
+    if "|" not in t:
+        return False
+    cells = [c.strip() for c in t.split("|")]
+    return sum(1 for c in cells if c in {"-", "", "—", "n/a", "؟"}) >= 2
+
+
 def _is_heading_like(text: str) -> bool:
     t = text.strip()
     if len(t) > 70:
         return False
     if re.search(r"[.؟?!]$", t):
         return False
-    return bool(re.search(r" / |^\d+\.", t))
+    if re.search(r"^\d+(\.\d+)*\s", t):
+        return True  # "6.1 The MLOps Practitioner Course ..." is a heading
+    return bool(re.search(r" / ", t))
 
 
 def _clean_sentence(sentence: str) -> str:

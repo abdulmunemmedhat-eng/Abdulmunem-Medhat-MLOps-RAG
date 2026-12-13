@@ -2,6 +2,6 @@
  "model": "intfloat/multilingual-e5-small",
  "dim": 384,
  "chunks": 58,
- "sentences": 306,
+ "sentences": 293,
  "chunks_jsonl_sha256_16": "624ab92a12b82610"
 }

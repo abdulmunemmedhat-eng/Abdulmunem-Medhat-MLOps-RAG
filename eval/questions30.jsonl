@@ -1,0 +1,30 @@
+{"id":"t01","lang":"ar-eg","q":"المجتمع فيه كام مهندس على الواتساب؟","expect":"4000+ engineers on WhatsApp","pages":[2,3],"keywords":["4000"],"oos":false}
+{"id":"t02","lang":"ar-eg","q":"الكتاب اللي بيقروه مين كاتبه؟","expect":"Designing Machine Learning Systems by Chip Huyen","pages":[7,15],"keywords":["chip huyen"],"oos":false}
+{"id":"t03","lang":"ar-eg","q":"الفلوس بترجع على نفس وسيلة الدفع في كام يوم؟","expect":"within 14 days of the request","pages":[17],"keywords":["14"],"oos":false}
+{"id":"t04","lang":"ar-eg","q":"كورس الـLLMOps بكام؟","expect":"5000 EGP","pages":[9,10],"keywords":["5000"],"oos":false}
+{"id":"t05","lang":"ar-eg","q":"تسجيلات الكورسات المدفوعة بتتخزن فين؟","expect":"private Google Drive folder","pages":[8],"keywords":["drive"],"oos":false}
+{"id":"t06","lang":"ar-eg","q":"كورس MLOps Practitioner فيه كام فيديو؟","expect":"12 video lessons","pages":[9,10],"keywords":["12"],"oos":false}
+{"id":"t07","lang":"ar-eg","q":"الشهادة بتطلع بأي لغة؟","expect":"certificates are issued in English only","pages":[8],"keywords":["english"],"oos":false}
+{"id":"t08","lang":"ar-eg","q":"مين اللي بيدرّس كورس MLOps Practitioner؟","expect":"Aya Nasser Salama","pages":[9,10],"keywords":["aya"],"oos":false}
+{"id":"t09","lang":"ar-eg","q":"فيه كام تول جايد في الموقع؟","expect":"89 tool guides","pages":[3,12],"keywords":["89"],"oos":false}
+{"id":"t10","lang":"ar-eg","q":"رودماب Basic MLOps Engineer بياخد قد ايه؟","expect":"6-9 months, 10-15 hours/week","pages":[11,12],"keywords":["6-9"],"oos":false}
+{"id":"t11","lang":"ar-eg","q":"لو أنا شغال DevOps وعايز أدخل MLOps أبدأ منين؟","expect":"DevOps to MLOps Transition roadmap","pages":[12,16],"keywords":["devops to mlops"],"oos":false}
+{"id":"t12","lang":"ar-eg","q":"الكونسلتيشن متاح دلوقتي ولا لأ؟","expect":"no experts available for booking right now","pages":[17],"keywords":["خبراء"],"oos":false}
+{"id":"t13","lang":"ar-eg","q":"المجتمع بيقدم للشركات خدمات ايه؟","expect":"talent outsourcing, training, project delivery, consultation","pages":[18],"keywords":["outsourcing"],"oos":false}
+{"id":"t14","lang":"ar-eg","q":"بكام الآيفون 16 في مصر؟","expect":"out of scope","pages":[],"keywords":[],"oos":true}
+{"id":"t15","lang":"ar-eg","q":"مين أحسن دكتور أسنان في القاهرة؟","expect":"out of scope","pages":[],"keywords":[],"oos":true}
+{"id":"u01","lang":"en","q":"What is the tagline of the MLOps MENA Academy?","expect":"Learn to ship ML and AI systems that hold up in production","pages":[8],"keywords":["ship ml"],"oos":false}
+{"id":"u02","lang":"en","q":"How many tools do the student guides cover?","expect":"89 tools","pages":[3,12],"keywords":["89"],"oos":false}
+{"id":"u03","lang":"en","q":"How many videos are in the MLOps Practitioner course?","expect":"12 video lessons","pages":[9,10],"keywords":["12"],"oos":false}
+{"id":"u04","lang":"en","q":"What score do I need on each session quiz to get the certificate?","expect":"80% or higher","pages":[9,10,16],"keywords":["80"],"oos":false}
+{"id":"u05","lang":"en","q":"How long do paid course recordings stay on YouTube?","expect":"only the first session stays, the rest are removed 48 hours after they air","pages":[13,16],"keywords":["48"],"oos":false}
+{"id":"u06","lang":"en","q":"How do I pay for a paid course after I am accepted?","expect":"InstaPay or Vodafone Cash","pages":[8,9],"keywords":["instapay"],"oos":false}
+{"id":"u07","lang":"en","q":"Who are the partners of MLOps MENA?","expect":"Zomra, DevisionX and DataCamp","pages":[2],"keywords":["zomra"],"oos":false}
+{"id":"u08","lang":"en","q":"How many free resources are in the roadmaps?","expect":"322","pages":[3,11,12,19],"keywords":["322"],"oos":false}
+{"id":"u09","lang":"en","q":"Which free live course does Sameh Amin teach?","expect":"AI Architecture Design, 6 live sessions","pages":[10],"keywords":["architecture design"],"oos":false}
+{"id":"u10","lang":"en","q":"Where can I verify a certificate?","expect":"academy.mlopsmena.com/en/verify-certificate","pages":[8,16],"keywords":["verify"],"oos":false}
+{"id":"u11","lang":"en","q":"Do I need an ML background to join the community?","expect":"Not for the community or the roadmaps","pages":[16],"keywords":["not for the community"],"oos":false}
+{"id":"u12","lang":"en","q":"How early must I cancel a consultation to get a full refund?","expect":"at least 24 hours before the call","pages":[17],"keywords":["24"],"oos":false}
+{"id":"u13","lang":"en","q":"Which roadmap should I follow if I already work in MLOps?","expect":"the Seniors roadmap","pages":[12,16],"keywords":["senior"],"oos":false}
+{"id":"u14","lang":"en","q":"Who won the Champions League final?","expect":"out of scope","pages":[],"keywords":[],"oos":true}
+{"id":"u15","lang":"en","q":"What is the best pizza place in Cairo?","expect":"out of scope","pages":[],"keywords":[],"oos":true}

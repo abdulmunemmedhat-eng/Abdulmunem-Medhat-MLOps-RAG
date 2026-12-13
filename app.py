@@ -7,6 +7,7 @@ layer stays off unless a key is configured, and no key is stored here).
 from __future__ import annotations
 
 import html
+import re
 
 import streamlit as st
 
@@ -28,7 +29,7 @@ AR = {
     "placeholder": "اكتب سؤالك عن المجتمع أو الكورسات أو الجلسات أو خرائط التعلّم...",
     "clear": "امسح الشات",
     "examples": "أمثلة",
-    "source": "المقطع الأصلي من الـPDF",
+    "source": "المقطع الأصلي من الملف",
     "unknown": "مش عارف",
 }
 EN = {
@@ -76,31 +77,50 @@ st.markdown('<h1 dir="rtl" style="text-align:right;font-size:2.1rem;margin-botto
 st.markdown('<div dir="rtl" style="text-align:right;color:#4b5563;margin-bottom:1.1rem">'
             + AR["caption"] + "</div>", unsafe_allow_html=True)
 
-def render_answer(evidence: str, section: str, page, is_arabic: bool) -> None:
-    """Arabic and Latin in one line needs an explicit direction, or the browser
-    moves the full stop and the page number to the wrong end. The section title
-    is isolated with dir="ltr" so it keeps its own order inside an RTL line."""
-    direction = "rtl" if is_arabic else "ltr"
-    align = "right" if is_arabic else "left"
+def _direction(text: str) -> str:
+    return "rtl" if re.search(r"[\u0600-\u06FF]", text) else "ltr"
+
+
+def render_answer(evidence: str, section: str, page, is_arabic: bool,
+                  note: str = "") -> None:
+    """One direction per line.
+
+    Mixing an Arabic note and an English sentence inside a single rtl div is what
+    scrambled the line: the browser reordered the Latin run around the Arabic
+    words. Each piece gets its own line and its own direction, and the section
+    title sits on its own LTR line instead of inside the Arabic citation.
+    """
+    if note:
+        st.markdown(
+            f'<div dir="rtl" style="text-align:right;color:#6b7280;font-size:0.95rem;'
+            f'margin-bottom:4px">{html.escape(note)}</div>', unsafe_allow_html=True)
+    direction = _direction(evidence)
+    align = "right" if direction == "rtl" else "left"
+    shown = evidence.replace(" | ", " · ").replace("|", " · ")
     st.markdown(
-        f'<div dir="{direction}" style="font-size:1.05rem;line-height:1.9;text-align:{align}">'
-        f"{html.escape(evidence)}</div>",
+        f'<div dir="{direction}" style="font-size:1.05rem;line-height:1.9;'
+        f'text-align:{align}">{html.escape(shown)}</div>',
         unsafe_allow_html=True)
     if section or page:
-        title = f'<span dir="ltr">{html.escape(section)}</span>'
-        label = (f"المصدر: {title} — صفحة {page}" if is_arabic
-                 else f"Source: {html.escape(section)} — page {page}")
-        st.markdown(
-            f'<div dir="{"rtl" if is_arabic else "ltr"}" '
-            f'style="color:#4b5563;font-size:0.9rem;margin-top:8px">{label}</div>',
-            unsafe_allow_html=True)
+        if is_arabic:
+            st.markdown(
+                f'<div dir="rtl" style="text-align:right;color:#4b5563;font-size:0.9rem;'
+                f'margin-top:8px">المصدر: صفحة {page or "-"}</div>'
+                f'<div dir="ltr" style="text-align:left;color:#6b7280;font-size:0.85rem">'
+                f'{html.escape(section)}</div>', unsafe_allow_html=True)
+        else:
+            st.markdown(
+                f'<div dir="ltr" style="text-align:left;color:#4b5563;font-size:0.9rem;'
+                f'margin-top:8px">Source: page {page or "-"} · {html.escape(section)}</div>',
+                unsafe_allow_html=True)
 
 
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         if message["role"] == "assistant":
             render_answer(message["content"], message.get("section", ""),
-                          message.get("page"), message.get("arabic", True))
+                          message.get("page"), message.get("arabic", True),
+                          message.get("note", ""))
         else:
             st.markdown(message["content"])
 
@@ -113,14 +133,18 @@ if prompt:
     result = rag.answer(prompt, mode="extractive")
     passage = next((c["text"] for c in rag.chunks if c["chunk_id"] == result.get("chunk_id")), "")
     is_ar = result["lang"] == "ar"
-    evidence = result["answer"].partition("\n\n")[0]
+    evidence = result["evidence"] or result["answer"].partition("\n\n")[0]
+    note = result.get("note", "")
     with st.chat_message("assistant"):
-        render_answer(evidence, result["section"], result["page"], is_ar)
+        render_answer(evidence, result["section"], result["page"], is_ar, note)
         if passage:
             with st.expander(AR["source"]):
                 st.markdown(f'<div dir="auto" style="line-height:1.8">{html.escape(passage[:1200])}</div>',
                             unsafe_allow_html=True)
-        st.caption(f"{result['mode']} · page {result['page'] or '-'} · {result['section'] or '-'}")
+        if is_ar:
+            st.caption(f"طريقة الإجابة: استخراجية · صفحة {result['page'] or '-'}")
+        else:
+            st.caption(f"{result['mode']} · page {result['page'] or '-'} · {result['section'] or '-'}")
     st.session_state.messages.append({"role": "assistant", "content": evidence,
                                       "section": result["section"], "page": result["page"],
-                                      "arabic": is_ar})
+                                      "arabic": is_ar, "note": note})
