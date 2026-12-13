@@ -169,6 +169,10 @@ REASON_RE = re.compile(r"because|so that|funds|funded|why|عشان|علشان|ل
 YESNO_RE = re.compile(
     r"\byes\b|\bno\b|\bnot\b|never|none|مفيش|لا يوجد|أيوه|ايوه|نعم|غير متاح|متاح|مش متاح", re.I)
 START_RE = re.compile(r"start with|start here|أبدأ|ابدأ|recommend|بنصح|transition|roadmap|begin", re.I)
+# a neighbour that asserts absence ("not published") contradicts an answer that
+# carries the fact itself
+NEGATIVE_RE = re.compile(r"not published|not announced|not confirmed|to be announced|tbd"
+                         r"|غير معلن|غير مذكور|لم يعلن|لم يذكر|غير معروف", re.I)
 LANG_RE = re.compile(r"\benglish\b|\barabic\b|عربي|عربية|إنجليزي|انجليزي|بالإنجليزية|بالعربي", re.I)
 STALE_RE = re.compile(r"\bOLD\b|old homepage|snapshot|outdated|older than|no longer|previously"
                       r"|نسخة قديمة|قديم", re.I)
@@ -773,22 +777,28 @@ class Rag:
             return [sent["text"]]
         q_terms = {t for g in (q.groups if q else []) for t in g}
         pos = ids.index(idx)
-        parts = [sent["text"]]
-        window_terms = set(tokenize(sent["text"]))
-        for step in (-1, 1):
+        base = sent["text"]
+        # the answer sentence leads; neighbours follow it in reading order
+        parts = [base]
+        window_terms = set(tokenize(base))
+        # a neighbour that says "not published" contradicts an answer that does
+        # name the person or give the number
+        base_has_fact = bool(re.search(r"\d", base) or has_person(base))
+        for step in (1, -1):
             j = pos + step
             if not (0 <= j < len(ids)):
                 continue
             nb = self.sents[ids[j]]["text"]
             if not self._mergeable(nb):
                 continue
+            if base_has_fact and NEGATIVE_RE.search(nb):
+                continue
             nb_terms = set(tokenize(nb))
             if not (nb_terms & q_terms or nb_terms & window_terms):
                 continue  # same page, different topic
-            candidate = ([nb] + parts) if step < 0 else (parts + [nb])
-            if len(" ".join(candidate)) > max_chars:
+            if len(" ".join(parts + [nb])) > max_chars:
                 continue
-            parts = candidate
+            parts.append(nb)
             window_terms |= nb_terms
         return parts
 
