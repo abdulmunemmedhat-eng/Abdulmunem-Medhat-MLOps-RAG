@@ -27,6 +27,13 @@ def norm(text: str) -> str:
     return search_form(fold_arabic(text)).replace(" ", "")
 
 
+def strict_ok(item: dict, res: dict) -> bool:
+    """The base sentence alone carries the fact (the narrowest reading)."""
+    parts = res.get("evidence_parts") or [res.get("evidence", "")]
+    return bool(parts) and res["page"] in item["pages"] and any(
+        norm(k) in norm(parts[0]) for k in item["keywords"])
+
+
 def grade(item: dict, res: dict) -> tuple[bool, str]:
     ans = res["answer"]
     if item["oos"]:
@@ -75,6 +82,7 @@ def main() -> None:
             "refused": res["refused"], "pass": "PASS" if ok else "FAIL", "why": why,
             "best_dense": res["best_dense"], "best_bm25": res["best_bm25"],
             "recall_at_1": "" if recall is None else str(bool(recall)),
+            "strict": "PASS" if (not item["oos"] and strict_ok(item, res)) else "FAIL",
         })
         print(f"{'PASS' if ok else 'FAIL'} {item['id']}: {item['q'][:52]} -> {why}")
     with out_csv.open("w", newline="") as fh:
@@ -89,6 +97,12 @@ def main() -> None:
         md.append(f"| {r['id']} | {r['lang']} | {r['question']} | {r['expected']} | {r['actual'][:220]} | "
                   f"{r['cited_section'][:40]} p{r['cited_page']} | {r['pass']} |")
     out_md.write_text("\n".join(md) + "\n")
+    strict_pass = sum(1 for r in rows if r["strict"] == "PASS")
+    false_reject = sum(1 for r in rows if r["refused"] == "True" and r["expected_pages"])
+    traps = [r for r in rows if not r["expected_pages"]]
+    true_reject = sum(1 for r in traps if r["refused"] == "True")
+    print(f"strict {strict_pass} | false_reject {false_reject} | "
+          f"true_reject {true_reject}/{len(traps)}")
     print(f"\n{n_pass}/{len(rows)} passed | Recall@1 {int(r1)}/{recall_total} "
           f"| Recall@5 {int(r5)}/{recall_total} | MRR {rr / max(1, recall_total):.3f} -> {out_md}")
 

@@ -378,6 +378,29 @@ def tokenize(text: str) -> list[str]:
     return out
 
 
+CHAR_LO, CHAR_HI = 3, 5
+
+
+def _strip_al(word: str) -> str:
+    """Drop the Arabic definite article before character n-grams: الواتساب and
+    واتساب should produce the same grams."""
+    if word.startswith("ال") and len(word) > 3:
+        return word[2:]
+    return word
+
+
+def char_ngrams(text: str) -> Counter:
+    """Character n-grams over lowercased words, digits kept."""
+    words = [_strip_al(w) for w in re.findall(r"\w+", text.lower())]
+    grams: Counter = Counter()
+    for w in words:
+        padded = f" {w} "
+        for n in range(CHAR_LO, CHAR_HI + 1):
+            for i in range(len(padded) - n + 1):
+                grams[padded[i:i + n]] += 1
+    return grams
+
+
 class BM25:
     def __init__(self, docs: list[list[str]], k1: float = 1.5, b: float = 0.75):
         self.docs = docs
@@ -433,6 +456,7 @@ class Rag:
         self.sent_vecs = None
         self.static_vectors = False
         self.term_sents: dict[str, list[int]] = {}
+        self._build_char_index()
         # words that the document itself uses as section titles ("Partners",
         # "Consultations", "Student guides"): if the question asks for one of
         # those, the answer has to come from that section
@@ -445,6 +469,41 @@ class Rag:
                 print(f"[warn] dense retrieval disabled: {exc}")
         elif use_static_vectors:
             self._load_static_vectors()
+
+    def _build_char_index(self) -> None:
+        """TF-IDF over character 3-5 grams, the channel that catches Arabic
+        morphology, colloquial spelling and typos without a dictionary.
+
+        Lucene's positive IDF is used on purpose: this corpus is small, and the
+        Okapi form goes negative for words that appear everywhere.
+        """
+        self.char_docs: list[dict[str, float]] = []
+        self.char_norm: list[float] = []
+        df: Counter = Counter()
+        raw = []
+        for chunk in self.chunks:
+            grams = char_ngrams(chunk.get("text_index", chunk["text"]))
+            raw.append(grams)
+            for gram in grams:
+                df[gram] += 1
+        self.char_N = max(1, len(raw))
+        max_df = int(0.6 * self.char_N)
+        self.char_idf = {g: math.log(1 + (self.char_N - d + 0.5) / (d + 0.5))
+                         for g, d in df.items() if d <= max_df}
+        for grams in raw:
+            vec = {g: (1 + math.log(tf)) * self.char_idf[g]
+                   for g, tf in grams.items() if g in self.char_idf}
+            norm = math.sqrt(sum(v * v for v in vec.values())) or 1.0
+            self.char_docs.append(vec)
+            self.char_norm.append(norm)
+
+    def char_scores(self, text: str) -> list[float]:
+        grams = char_ngrams(text)
+        qvec = {g: (1 + math.log(tf)) * self.char_idf[g]
+                for g, tf in grams.items() if g in self.char_idf}
+        qnorm = math.sqrt(sum(v * v for v in qvec.values())) or 1.0
+        return [sum(v * doc.get(g, 0.0) for g, v in qvec.items()) / (qnorm * self.char_norm[i])
+                for i, doc in enumerate(self.char_docs)]
 
     def _load_static_vectors(self) -> None:
         """Vectors computed offline and committed under data/index.
@@ -817,6 +876,38 @@ class Rag:
             window_terms |= nb_terms
         return parts
 
+    def section_answer(self, idx: int, max_chars: int = 500) -> list[str]:
+        """The winning chunk itself, clipped to a window around its best sentence.
+
+        Retrieval already finds the right section; this returns that section's
+        prose around the best sentence instead of one sentence, so the reader sees
+        the fact in its context. Same rules as the window: plain prose only, no
+        heading, question line, table row or boilerplate.
+        """
+        sent = self.sents[idx]
+        ids = self.chunk_sents.get(sent["chunk_idx"], [])
+        if not ids or not self._mergeable(sent["text"]):
+            return [sent["text"]]
+        pos = ids.index(idx)
+        parts = [sent["text"]]
+        used = len(sent["text"])
+        step = 1
+        while step < len(ids):
+            added = False
+            for j in (pos + step, pos - step):
+                if not (0 <= j < len(ids)):
+                    continue
+                nb = self.sents[ids[j]]["text"]
+                if not self._mergeable(nb) or used + len(nb) > max_chars:
+                    continue
+                parts = (parts + [nb]) if j > pos else ([nb] + parts)
+                used += len(nb)
+                added = True
+            if not added:
+                break
+            step += 1
+        return parts
+
     # ------------------------------------------------------------ LLM layer
     def _context_block(self, ranked: list[dict], n: int = 6) -> str:
         blocks = []
@@ -916,7 +1007,9 @@ class Rag:
         if weak_retrieval or no_real_match or mostly_unknown:
             return self._idk(q, ranked, scored)
         parts: list[str] = []
-        if answer_span == "window" and best.get("idx") is not None:
+        if answer_span == "section" and best.get("idx") is not None:
+            parts = [_clean_sentence(x) for x in self.section_answer(best["idx"])]
+        elif answer_span == "window" and best.get("idx") is not None:
             parts = [_clean_sentence(x) for x in self.passage_window(best["idx"], q=q)]
         else:
             parts = [_clean_sentence(best["text"])]
