@@ -1,0 +1,17 @@
+{"id":"h01","lang":"ar-eg","q":"القنوات الرسمية للمجتمع إيه؟","expect":"WhatsApp, Telegram, Discord, LinkedIn, YouTube and more","pages":[2],"keywords":["discord"],"oos":false}
+{"id":"h02","lang":"ar-eg","q":"نادي الأوراق بيعمل إيه؟","expect":"paper club reads and discusses papers, e.g. Attention Is All You Need","pages":[7],"keywords":["attention"],"oos":false}
+{"id":"h03","lang":"ar-eg","q":"لو خالفت قواعد السلوك بيحصل إيه؟","expect":"a warning or removal","pages":[17],"keywords":["warning","removal","إنذار"],"oos":false}
+{"id":"h04","lang":"ar-eg","q":"إيه اللي اتعمل في تصميم الموقع في أكتوبر 2026؟","expect":"lighter design, learning paths, new menu (Learn / Live / Community)","pages":[8],"keywords":["lighter","menu","تصميم"],"oos":false}
+{"id":"h05","lang":"ar-eg","q":"المصطلحات اللي في آخر الملف بتخص إيه؟","expect":"generic glossary (RAG, BM25, chunking, embedding), not about the community","pages":[19],"keywords":["glossary","bm25","مصطلح"],"oos":false}
+{"id":"h06","lang":"en","q":"Who presents the book club?","expect":"Eng. Ahmed Abdelaal","pages":[7,15],"keywords":["ahmed abdelaal"],"oos":false}
+{"id":"h07","lang":"en","q":"What does the code of conduct say about recording sessions?","expect":"do not record, screenshot or share others' personal info or session links","pages":[17],"keywords":["record","consent"],"oos":false}
+{"id":"h08","lang":"en","q":"What is the tagline of the academy?","expect":"Learn to ship ML and AI systems that hold up in production","pages":[8],"keywords":["ship ml"],"oos":false}
+{"id":"h09","lang":"en","q":"Which roadmap is recommended for someone already working in MLOps?","expect":"the Seniors roadmap","pages":[12,16],"keywords":["senior"],"oos":false}
+{"id":"h10","lang":"en","q":"How many views do the recent videos have?","expect":"Session 4 about 1100 views, Book Club 0 1124 views","pages":[14],"keywords":["1124"],"oos":false}
+{"id":"h11","lang":"en","q":"What is the price of the MLOps Practitioner course for a student in Germany paying in euros?","expect":"out of scope - prices are in EGP only","pages":[],"keywords":[],"oos":true}
+{"id":"h12","lang":"en","q":"Does MLOps MENA offer an internship with a salary?","expect":"out of scope - no internship programme is described","pages":[],"keywords":[],"oos":true}
+{"id":"h13","lang":"ar-eg","q":"الكورس بيدّي شهادة معتمدة من وزارة التعليم؟","expect":"out of scope - certificates are issued by the academy, not a ministry","pages":[],"keywords":[],"oos":true}
+{"id":"h14","lang":"ar-eg","q":"لو دفعت بـ InstaPay، بيرجعوا الفلوس على المحفظة ولا على الكارت؟","expect":"in scope - refunds go back to the original payment method within 14 days","pages":[17],"keywords":["14","المحفظه","wallet"],"oos":false}
+{"id":"h15","lang":"ar-eg","q":"السيشنز المسجلة بتتشال بعد كام ساعة من البث؟","expect":"48 hours, except the first session which stays on YouTube","pages":[13,16],"keywords":["48"],"oos":false}
+{"id":"h16","lang":"en","q":"How much does the MLOps Practitioner certificate cost in dollars?","expect":"out of scope - the course is free, no dollar price exists","pages":[],"keywords":[],"oos":true}
+{"id":"h17","lang":"ar-eg","q":"إيه مواعيد الكورس الجاي في الإسكندرية؟","expect":"out of scope - no Alexandria course or dates are published","pages":[],"keywords":[],"oos":true}
