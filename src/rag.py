@@ -412,7 +412,9 @@ class Rag:
         # terms are repeated and outweigh the same word buried in the body
         self.docs = [tokenize(c["section"]) * 3 + tokenize(c.get("text_norm") or c["text"])
                      for c in self.chunks]
-        self.bm25 = BM25(self.docs)
+        # b=0.25 for the chunk index: a short table row or one-line sentence must
+        # not outrank a full paragraph just because BM25 normally rewards brevity
+        self.bm25 = BM25(self.docs, b=0.25)
         # sentence-level index: an extractive answer should quote one sentence
         self.sents = []
         for chunk_idx, chunk in enumerate(self.chunks):
