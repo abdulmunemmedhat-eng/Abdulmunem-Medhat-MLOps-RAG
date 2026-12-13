@@ -11,8 +11,9 @@ ROOT = Path(__file__).resolve().parent.parent
 CLEAN = ROOT / "clean" / "kb.jsonl"
 OUT = ROOT / "clean" / "chunks.jsonl"
 
-MAX_CHARS = 900
+MAX_CHARS = 1400      # ~250 tokens: one section paragraph, not a single sentence
 MIN_CHARS = 220
+MAX_TABLE_CHARS = 1800  # a table stays whole until this, then the header repeats
 SENT_SPLIT = re.compile(r"(?<=[.!?؟])\s+|\n+")
 
 
@@ -78,8 +79,15 @@ def build() -> dict:
                 continue
             header = [c or f"col{i+1}" for i, c in enumerate(rows[0])]
             body = rows[1:]
-            for start in range(0, len(body), 6):
-                group = body[start:start + 6]
+            groups, cur = [], []
+            for row in body:
+                cur.append(row)
+                if sum(len(" | ".join(r)) + 1 for r in cur) > MAX_TABLE_CHARS:
+                    groups.append(cur)
+                    cur = []
+            if cur:
+                groups.append(cur)
+            for group in groups:
                 lines = [" | ".join(header)]
                 for row in group:
                     lines.append(" | ".join((row + [""] * len(header))[:len(header)]))
