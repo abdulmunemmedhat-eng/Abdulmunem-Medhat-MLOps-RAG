@@ -1,0 +1,10 @@
+{"id":"b01","lang":"ar-eg","q":"مين المحاضرين اللي بيدرّسوا في الأكاديمية؟","expect":"Aya Nasser Salama, Abdallah Elmalawany, Mahmoud Sharif, Mohamed Rashad, Mohamed Samy, Sameh Amin","pages":[8],"keywords":["sameh amin","abdallah"],"oos":false}
+{"id":"b02","lang":"en","q":"Who leads content and research in the team?","expect":"Zakaria Ahmed leads content, Khadija Ahaidous leads research","pages":[5,6],"keywords":["zakaria","khadija"],"oos":false}
+{"id":"b03","lang":"ar-eg","q":"السيشن التانية في كورس MLOps Practitioner بتشرح إيه؟","expect":"experiment tracking and pipeline automation with MLflow, DVC and GitHub Actions","pages":[9],"keywords":["mlflow"],"oos":false}
+{"id":"b04","lang":"en","q":"Where do I ask a question about payments or my account on the academy?","expect":"the academy contact page, academy.mlopsmena.com/en/contact","pages":[18,19],"keywords":["academy.mlopsmena.com/en/contact","contact"],"oos":false}
+{"id":"b05","lang":"ar-eg","q":"فيديو تقييم الـRAG اتنشر امتى؟","expect":"Session 6 RAG Evaluation and GPU Capacity Planning, published 8 December 2026","pages":[10,14],"keywords":["8","08/12","december"],"oos":false}
+{"id":"b06","lang":"en","q":"How many phases does the Seniors roadmap have?","expect":"7 phases, 85 resources","pages":[11,12],"keywords":["7"],"oos":false}
+{"id":"b07","lang":"ar-eg","q":"أنا لسه جديد وتايه في المجال، أعمل إيه؟","expect":"write down every term, watch a crash course, read the official docs, ask the community","pages":[16],"keywords":["crash course","مصطلح"],"oos":false}
+{"id":"b08","lang":"en","q":"What salary does a community director earn?","expect":"out of scope - no salaries are published","pages":[],"keywords":[],"oos":true}
+{"id":"b09","lang":"ar-eg","q":"فيه فرع للمجتمع في الإسكندرية؟","expect":"out of scope - no branch outside Cairo is described","pages":[],"keywords":[],"oos":true}
+{"id":"b10","lang":"en","q":"Which cloud provider hosts the academy website?","expect":"out of scope - hosting is not described","pages":[],"keywords":[],"oos":true}
