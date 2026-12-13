@@ -89,6 +89,21 @@ def chunk_text(text: str) -> list[str]:
 
 def build() -> dict:
     blocks = [json.loads(line) for line in CLEAN.read_text().splitlines() if line.strip()]
+    # a line that shows up on more than half the pages is a running header or
+    # footer, not content: it tells the retriever nothing and matches everything
+    def _sig(text: str) -> str:
+        return re.sub(r"[^0-9a-z\u0621-\u064a]+", "", text.lower())[:80]
+
+    pages_all = {b["page"] for b in blocks}
+    seen_on: dict[str, set] = {}
+    for b in blocks:
+        if b["kind"] == "heading":
+            continue
+        seen_on.setdefault(_sig(b["text"]), set()).add(b["page"])
+    limit = max(2, len(pages_all) // 2)
+    boiler = {k for k, pgs in seen_on.items() if len(pgs) > limit and k}
+    if boiler:
+        blocks = [b for b in blocks if b["kind"] == "heading" or _sig(b["text"]) not in boiler]
     chunks: list[dict] = []
     section, section_no = "", ""
     buf: list[dict] = []
@@ -165,8 +180,36 @@ def build() -> dict:
         buf.append(block)
     flush()
 
+    # near-duplicate sections ("pasted again from the Arabic page"): the same text
+    # with a different page number still competes with itself, so keep one chunk
+    # and record both pages in its metadata
+    def _words(text: str) -> set[str]:
+        return set(re.findall(r"[\w\u0621-\u064a]+", re.sub(r"\d+", " ", text.lower())))
+
+    kept: list[dict] = []
+    dropped = 0
+    for chunk in chunks:
+        words = _words(chunk["text"])
+        twin = None
+        for other in kept:
+            if other["section"].split("(")[0].strip() != chunk["section"].split("(")[0].strip():
+                continue
+            o_words = _words(other["text"])
+            union = words | o_words
+            if union and len(words & o_words) / len(union) > 0.85:
+                twin = other
+                break
+        if twin is None:
+            kept.append(chunk)
+            continue
+        twin["pages"] = sorted(set(twin.get("pages", [twin["page"]])) | set(chunk.get("pages", [chunk["page"]])))
+        dropped += 1
+    for i, chunk in enumerate(kept):
+        chunk["chunk_id"] = f"c{i:03d}"
+    chunks = kept
     OUT.write_text("\n".join(json.dumps(c, ensure_ascii=False) for c in chunks))
-    return {"chunks": len(chunks),
+    return {"near_duplicates_dropped": dropped, "boilerplate_lines": len(boiler),
+            "chunks": len(chunks),
             "avg_chars": round(sum(len(c["text"]) for c in chunks) / max(1, len(chunks))),
             "with_section": sum(1 for c in chunks if c["section"]),
             "pages": len({c["page"] for c in chunks})}
