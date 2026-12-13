@@ -169,6 +169,7 @@ REASON_RE = re.compile(r"because|so that|funds|funded|why|عشان|علشان|ل
 YESNO_RE = re.compile(
     r"\byes\b|\bno\b|\bnot\b|never|none|مفيش|لا يوجد|أيوه|ايوه|نعم|غير متاح|متاح|مش متاح", re.I)
 START_RE = re.compile(r"start with|start here|أبدأ|ابدأ|recommend|بنصح|transition|roadmap|begin", re.I)
+LANG_RE = re.compile(r"\benglish\b|\barabic\b|عربي|عربية|إنجليزي|انجليزي|بالإنجليزية|بالعربي", re.I)
 STALE_RE = re.compile(r"\bOLD\b|old homepage|snapshot|outdated|older than|no longer|previously"
                       r"|نسخة قديمة|قديم", re.I)
 BOILER_RE = re.compile(
@@ -231,6 +232,8 @@ def question_kinds(text: str) -> list[str]:
         kinds.append("duration")
     if re.search(r"أبدأ|ابدأ|منين أبدأ|\bwhere (do|should) i (start|begin)\b|which .* (start|follow)", t):
         kinds.append("start")
+    if re.search(r"\bwhich language\b|\bwhat language\b|\bin what language\b|بأي لغة|بأى لغة|بأي لغه|لغة الكورس", t):
+        kinds.append("language")
     return kinds
 
 # Refusal thresholds.  Chosen from the score spread of the dev set only:
@@ -701,6 +704,8 @@ class Rag:
                 score += 0.10
             if "start" in kinds and START_RE.search(text):
                 score += 0.12
+            if "language" in kinds and LANG_RE.search(text):
+                score += 0.15
 
             if ("number" in kinds or "duration" in kinds) and not re.search(r"\d", text):
                 score *= 0.70  # a price or a length is a number
