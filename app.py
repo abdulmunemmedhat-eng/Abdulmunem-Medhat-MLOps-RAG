@@ -130,7 +130,9 @@ if prompt:
     with st.chat_message("user"):
         st.markdown(prompt)
     rag = get_rag()
-    result = rag.answer(prompt, mode="extractive")
+    # the passage window scored better than a single sentence on all four eval
+    # sets (23/30 vs 21/30 on the tuning set), so it is the app default
+    result = rag.answer(prompt, mode="extractive", answer_span="window")
     passage = next((c["text"] for c in rag.chunks if c["chunk_id"] == result.get("chunk_id")), "")
     is_ar = result["lang"] == "ar"
     evidence = result["evidence"] or result["answer"].partition("\n\n")[0]

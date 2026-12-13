@@ -45,13 +45,14 @@ def grade(item: dict, res: dict) -> tuple[bool, str]:
 
 def main() -> None:
     qs_path = Path(sys.argv[1])
+    span = sys.argv[3] if len(sys.argv) > 3 else "sentence"
     out_md = Path(sys.argv[2])
     out_csv = out_md.with_suffix(".csv")
     items = [json.loads(l) for l in qs_path.read_text().splitlines() if l.strip()]
     rag = Rag(use_dense=True)
     rows = []
     for item in items:
-        res = rag.answer(item["q"], mode="extractive")
+        res = rag.answer(item["q"], mode="extractive", answer_span=span)
         ok, why = grade(item, res)
         rows.append({
             "id": item["id"], "lang": item["lang"], "question": item["q"],

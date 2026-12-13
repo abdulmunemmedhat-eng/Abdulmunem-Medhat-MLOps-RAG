@@ -411,6 +411,9 @@ class Rag:
                 nxt = sents[i + 1] if i + 1 < len(sents) else None
                 self.sents.append({"text": sent, "chunk": chunk, "next": nxt,
                                    "chunk_idx": chunk_idx})
+        self.chunk_sents: dict[int, list[int]] = {}
+        for idx, sent in enumerate(self.sents):
+            self.chunk_sents.setdefault(sent["chunk_idx"], []).append(idx)
         self.vocab = {t for doc in self.docs for t in doc}
         self.sent_bm25 = BM25([tokenize(s["text"]) for s in self.sents])
         self.model = None
@@ -714,8 +717,10 @@ class Rag:
                 score += 0.03
 
             text_out, moved = text, False
+            win_idx = i
             if _is_question_line(text) and sent.get("next"):
                 text_out, moved = sent["next"], True
+                win_idx = i + 1  # the window belongs to the answer, not the question
                 score += 0.01
             if _is_heading_like(text_out):
                 score -= 0.60
@@ -732,9 +737,44 @@ class Rag:
             score -= 0.30 * max(0, len(text_out) - 160) / 160
             out.append({"score": score, "text": text_out, "dense": float(sims[i]),
                         "cov": round(cov, 3), "chunk": chunk, "moved": moved,
-                        "sec_cov": round(sec_cov, 3)})
+                        "sec_cov": round(sec_cov, 3), "idx": win_idx})
         out.sort(key=lambda r: -r["score"])
         return out
+
+    # ------------------------------------------------------------ answer span
+    @staticmethod
+    def _mergeable(text: str) -> bool:
+        """Plain prose only: never glue a heading, a question line, boilerplate or
+        a table row onto the answer."""
+        return not (_is_heading_like(text) or _is_question_line(text)
+                    or BOILER_RE.search(text) or _is_table_header(text)
+                    or _is_empty_row(text) or text.count("|") >= 2)
+
+    def passage_window(self, idx: int, max_chars: int = 420) -> str:
+        """The best sentence plus its immediate neighbours inside the same chunk.
+
+        A chunk is one page of one section, so a window never crosses a page or a
+        section. Neighbours are taken only when both sides are plain prose: a
+        sentence that sits next to a heading or a table row stays alone.
+        """
+        sent = self.sents[idx]
+        ids = self.chunk_sents.get(sent["chunk_idx"], [])
+        if not ids or not self._mergeable(sent["text"]):
+            return sent["text"]
+        pos = ids.index(idx)
+        parts = [sent["text"]]
+        for step in (-1, 1):
+            j = pos + step
+            if not (0 <= j < len(ids)):
+                continue
+            nb = self.sents[ids[j]]["text"]
+            if not self._mergeable(nb):
+                continue
+            candidate = ([nb] + parts) if step < 0 else (parts + [nb])
+            if len(" ".join(candidate)) > max_chars:
+                continue
+            parts = candidate
+        return " ".join(parts)
 
     # ------------------------------------------------------------ LLM layer
     def _context_block(self, ranked: list[dict], n: int = 6) -> str:
@@ -789,7 +829,8 @@ class Rag:
             "mode": "llm", "provider": llm.available(),
         }
 
-    def answer(self, question: str, k: int = 10, mode: str = "auto") -> dict:
+    def answer(self, question: str, k: int = 10, mode: str = "auto",
+               answer_span: str = "sentence") -> dict:
         """Answer a question.
 
         mode="auto"       -> LLM when a key is configured, else extractive
@@ -802,11 +843,12 @@ class Rag:
             scored = self.score_sentences(q)
             if ranked:
                 return self._answer_llm(question, q, ranked, scored)
-        return self._answer_extractive(question, k=k)
+        return self._answer_extractive(question, k=k, answer_span=answer_span)
 
     def _answer_extractive(self, question: str, k: int = 10, q: Query | None = None,
                            ranked: list[dict] | None = None,
-                           scored: list[dict] | None = None) -> dict:
+                           scored: list[dict] | None = None,
+                           answer_span: str = "sentence") -> dict:
         q = q or analyze(question)
         q.unknown_ratio = self._unknown_ratio(q)
         ranked = ranked if ranked is not None else self.retrieve(q, k=8)
@@ -832,7 +874,10 @@ class Rag:
         mostly_unknown = q.unknown_ratio >= 0.5 and core_bm25 < BM25_SOFT
         if weak_retrieval or no_real_match or mostly_unknown:
             return self._idk(q, ranked, scored)
-        evidence = _clean_sentence(best["text"])
+        if answer_span == "window" and best.get("idx") is not None:
+            evidence = _clean_sentence(self.passage_window(best["idx"]))
+        else:
+            evidence = _clean_sentence(best["text"])
         chunk = best["chunk"]
         is_ar = bool(re.search(r"[\u0600-\u06FF]", evidence))
         note = ""
