@@ -11,6 +11,53 @@ ROOT = Path(__file__).resolve().parent.parent
 CLEAN = ROOT / "clean" / "kb.jsonl"
 OUT = ROOT / "clean" / "chunks.jsonl"
 
+# Bilingual labels for the document's own sections, written from the headings in
+# the file. Nothing here adds a fact: it only gives the retriever the same
+# section in Arabic, English and a few synonyms, so an Egyptian question can
+# reach an English paragraph without a translation model.
+SECTION_LABELS = {
+    "Front matter": ("Cover and document header", "الغلاف وترويسة الملف", "cover title date export"),
+    "1. About the community / عن المجتمع": ("About the community", "عن المجتمع ونشأته", "community free mission partners"),
+    "Founding": ("Founding and channels", "التأسيس والقنوات", "founding channels whatsapp telegram discord linkedin youtube"),
+    "Partners": ("Partners", "الشركاء", "partners zomra devisionx datacamp"),
+    "2. Statistics - community size () (الأرقام)": ("Community size statistics", "أرقام وحجم المجتمع", "numbers members subscribers students followers statistics"),
+    "Founder and directors": ("Founder and directors", "المؤسسة والقادة", "founder director lead team instructor"),
+    "4. Notes - content sync (compiled notes, format: action items)": ("Compiled notes", "ملاحظات مجمعة", "notes action items"),
+    "PAPER CLUB:": ("Paper club", "نادي الأوراق", "paper club research reading"),
+    "5. MLOps MENA Academy - academy.mlopsmena.com": ("MLOps MENA Academy", "أكاديمية MLOps MENA", "academy platform courses payment instapay vodafone cash certificates recordings"),
+    "Speakers listed on the academy": ("Academy speakers", "محاضرون في الأكاديمية", "speakers instructors"),
+    "6. Courses (catalog, December 2026)": ("Courses catalog", "كتالوج الكورسات", "courses catalog price duration level certificate enrollment"),
+    "6. Courses (DUPLICATE paste - from the Arabic page?)": ("Courses catalog (Arabic paste)", "كتالوج الكورسات نسخة عربية", "courses learning paths recordings"),
+    "7. Roadmaps / خرائط التعلم": ("Roadmaps", "خرائط التعلم", "roadmap learning path resources phases start"),
+    "Student guides": ("Student guides", "أدلة الطلاب", "guides tools student articles"),
+    "8. Live sessions": ("Live sessions", "الجلسات المباشرة", "live sessions recordings meet youtube duration"),
+    "9. YouTube channel - MLOps MENA Community": ("YouTube channel", "قناة يوتيوب", "youtube subscribers videos playlists"),
+    "Notable recent videos": ("Notable recent videos", "أحدث الفيديوهات", "videos views"),
+    "Book Club": ("Book club", "نادي الكتاب", "book club chip huyen designing machine learning systems presenter"),
+    "11. FAQ / الأسئلة الشائعة": ("FAQ", "الأسئلة الشائعة", "faq questions answers background certificate contact"),
+    "12. Policies - Refunds ( )(سياسة الاسترداد)": ("Refund policy", "سياسة الاسترداد", "refund policy cancel payment method days"),
+    "12. Policies - Refunds (pasted again from Arabic page)": ("Refund policy Arabic paste", "سياسة الاسترداد نسخة عربية", "refund cancel payment"),
+    "Code of conduct (summary)": ("Code of conduct", "قواعد السلوك", "conduct harassment consent"),
+    "Consultations": ("Consultations", "الاستشارات", "consultation booking experts"),
+    "13. Services for companies ( )(الخدمات للشركات)": ("Services for companies", "خدمات الشركات", "services companies outsourcing training delivery consulting"),
+    "14. Upcoming": ("Upcoming events", "القادم والمواعيد", "upcoming deadline workshop capstone project"),
+    "15. Contact": ("Contact", "التواصل", "contact email support"),
+    "Appendix B - Website \"What's new\" (mlopsmena.com), newest first": ("What's new appendix", "ملحق ما الجديد", "whats new releases"),
+    "Appendix C - Glossary (irrelevant to the community, left from a": ("Glossary appendix", "ملحق المصطلحات", "glossary rag bm25 chunking embedding"),
+}
+
+
+def section_label(section: str) -> str:
+    """The bilingual label for a section, or the heading itself when unknown."""
+    en, ar, syn = SECTION_LABELS.get(section, (section, "", ""))
+    parts = [f"Section: {en}"]
+    if ar:
+        parts.append(ar)
+    if syn:
+        parts.append(syn)
+    return " | ".join(parts)
+
+
 MAX_CHARS = 1400      # ~250 tokens: one section paragraph, not a single sentence
 MIN_CHARS = 220
 MAX_TABLE_CHARS = 1800  # a table stays whole until this, then the header repeats
@@ -55,7 +102,7 @@ def build() -> dict:
         if len(text) >= 15:
             for piece in chunk_text(text):
                 label = section or "Front matter"
-                context = f"[Section: {label} | Page: {pages[0]}]"
+                context = f"[{section_label(label)} | Page: {pages[0]}]"
                 chunks.append({
                     "chunk_id": f"c{len(chunks):03d}",
                     "section": label,
@@ -65,6 +112,7 @@ def build() -> dict:
                     "kind": "text",
                     "text": piece,
                     "context": context,
+                    "section_label": section_label(label),
                     "text_index": f"{context} {piece}",
                     "text_norm": search_form(f"{context} {piece}"),
                 })
@@ -97,7 +145,7 @@ def build() -> dict:
                     lines.append(" | ".join((row + [""] * len(header))[:len(header)]))
                 text = "\n".join(lines)
                 label = section or "Front matter"
-                context = f"[Section: {label} | Page: {block['page']}]"
+                context = f"[{section_label(label)} | Page: {block['page']}]"
                 chunks.append({
                     "chunk_id": f"c{len(chunks):03d}",
                     "section": label,
@@ -107,6 +155,7 @@ def build() -> dict:
                     "kind": "table",
                     "text": text,
                     "context": context,
+                    "section_label": section_label(label),
                     "text_index": f"{context} {text}",
                     "text_norm": search_form(f"{context} {text}"),
                 })

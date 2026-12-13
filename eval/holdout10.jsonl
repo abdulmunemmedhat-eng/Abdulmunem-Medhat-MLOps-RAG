@@ -1,0 +1,10 @@
+{"id":"h01","lang":"ar-eg","q":"القنوات الرسمية للمجتمع إيه؟","expect":"WhatsApp, Telegram, Discord, LinkedIn, YouTube and more","pages":[2],"keywords":["discord"],"oos":false}
+{"id":"h02","lang":"ar-eg","q":"نادي الأوراق بيعمل إيه؟","expect":"paper club reads and discusses papers, e.g. Attention Is All You Need","pages":[7],"keywords":["attention"],"oos":false}
+{"id":"h03","lang":"ar-eg","q":"الجلسة الرابعة في كورس MLOps Practitioner عن إيه؟","expect":"Observability and drift detection","pages":[9],"keywords":["observability"],"oos":false}
+{"id":"h04","lang":"ar-eg","q":"لو خالفت قواعد السلوك بيحصل إيه؟","expect":"a warning or removal","pages":[17],"keywords":["warning","removal","إنذار"],"oos":false}
+{"id":"h05","lang":"ar-eg","q":"إيه الجديد في الموقع في أكتوبر 2026؟","expect":"five roadmaps, a live session and 80 student guides","pages":[19],"keywords":["roadmap","رودماب","خرائط"],"oos":false}
+{"id":"h06","lang":"en","q":"Which Kubernetes deployment strategies are covered?","expect":"recreate, rolling update, blue-green, canary, A/B routing","pages":[9],"keywords":["canary"],"oos":false}
+{"id":"h07","lang":"en","q":"Who presents the book club?","expect":"Eng. Ahmed Abdelaal","pages":[7,15],"keywords":["ahmed abdelaal"],"oos":false}
+{"id":"h08","lang":"en","q":"Can researchers get help from the community?","expect":"yes, with reproducibility, tooling and engineering for publishable work","pages":[16],"keywords":["reproducib"],"oos":false}
+{"id":"h09","lang":"en","q":"Which tools got student guides in September 2026?","expect":"Evidently, Langfuse, RAGAS, Airflow, ClearML, Docker, DVC, MLflow, GitHub Actions","pages":[12,19],"keywords":["langfuse"],"oos":false}
+{"id":"h10","lang":"en","q":"How many views do the recent videos have?","expect":"Session 4 about 1100 views, Book Club 0 1124 views","pages":[14],"keywords":["1124"],"oos":false}

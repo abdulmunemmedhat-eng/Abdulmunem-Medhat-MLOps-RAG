@@ -51,16 +51,21 @@ def main() -> None:
     items = [json.loads(l) for l in qs_path.read_text().splitlines() if l.strip()]
     rag = Rag(use_dense=True)
     rows = []
-    recall_hits = recall_total = 0
+    r1 = r5 = rr = 0.0
+    recall_total = 0
     for item in items:
         res = rag.answer(item["q"], mode="extractive", answer_span=span)
         # Recall@5: is a chunk from an expected page among the five retrieved?
         recall = None
         if not item["oos"]:
             ranked = rag.retrieve(analyze(item["q"]), k=5)
-            recall = any(r["chunk"]["page"] in item["pages"] for r in ranked)
+            pages = [r["chunk"]["page"] for r in ranked]
+            first = next((i + 1 for i, pg in enumerate(pages) if pg in item["pages"]), 0)
+            recall = first == 1
             recall_total += 1
-            recall_hits += int(bool(recall))
+            r1 += int(first == 1)
+            r5 += int(first > 0)
+            rr += (1.0 / first) if first else 0.0
         ok, why = grade(item, res)
         rows.append({
             "id": item["id"], "lang": item["lang"], "question": item["q"],
@@ -69,7 +74,7 @@ def main() -> None:
             "cited_section": res["section"], "cited_page": res["page"],
             "refused": res["refused"], "pass": "PASS" if ok else "FAIL", "why": why,
             "best_dense": res["best_dense"], "best_bm25": res["best_bm25"],
-            "recall_at_5": "" if recall is None else str(bool(recall)),
+            "recall_at_1": "" if recall is None else str(bool(recall)),
         })
         print(f"{'PASS' if ok else 'FAIL'} {item['id']}: {item['q'][:52]} -> {why}")
     with out_csv.open("w", newline="") as fh:
@@ -84,7 +89,8 @@ def main() -> None:
         md.append(f"| {r['id']} | {r['lang']} | {r['question']} | {r['expected']} | {r['actual'][:220]} | "
                   f"{r['cited_section'][:40]} p{r['cited_page']} | {r['pass']} |")
     out_md.write_text("\n".join(md) + "\n")
-    print(f"\n{n_pass}/{len(rows)} passed | Recall@5 {recall_hits}/{recall_total} -> {out_md}")
+    print(f"\n{n_pass}/{len(rows)} passed | Recall@1 {int(r1)}/{recall_total} "
+          f"| Recall@5 {int(r5)}/{recall_total} | MRR {rr / max(1, recall_total):.3f} -> {out_md}")
 
 
 if __name__ == "__main__":

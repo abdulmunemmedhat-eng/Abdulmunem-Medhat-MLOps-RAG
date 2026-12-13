@@ -434,7 +434,8 @@ class Rag:
         # words that the document itself uses as section titles ("Partners",
         # "Consultations", "Student guides"): if the question asks for one of
         # those, the answer has to come from that section
-        self.section_vocab = {t for c in self.chunks for t in tokenize(c["section"])}
+        self.section_vocab = {t for c in self.chunks
+                              for t in tokenize(c["section"] + " " + c.get("section_label", ""))}
         if use_dense:
             try:
                 self._load_dense()
@@ -665,7 +666,7 @@ class Rag:
             density = f1
 
             # the section title is the document's own label for the passage
-            sec_toks = set(tokenize(chunk["section"]))
+            sec_toks = set(tokenize(chunk["section"] + " " + chunk.get("section_label", "")))
             sec_hits = self._group_hits(groups, sec_toks)
             sec_cov = sum(gw[i2] for i2 in sec_hits) / total_w
 
