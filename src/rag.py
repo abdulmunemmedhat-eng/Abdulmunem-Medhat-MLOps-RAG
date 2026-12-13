@@ -547,7 +547,16 @@ class Rag:
                 entry["dense"] = float(sims[i])
                 entry["rrf"] += 1.0 / (60 + rank)
         ranked = sorted(results.values(), key=lambda r: (-r["rrf"], -r["dense"]))
-        return ranked[:k]
+        # two chunks from the same section and page say the same thing: keep the
+        # better one, so five slots are five different places in the document
+        seen, deduped = set(), []
+        for entry in ranked:
+            key = (entry["chunk"]["section"], entry["chunk"]["page"])
+            if key in seen:
+                continue
+            seen.add(key)
+            deduped.append(entry)
+        return deduped[:k]
 
     # ------------------------------------------------------------ answer
     def retrieve_sentences(self, q: Query, k: int = 10) -> list[dict]:
