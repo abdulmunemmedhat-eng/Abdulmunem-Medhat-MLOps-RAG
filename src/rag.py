@@ -408,7 +408,7 @@ class BM25:
 class Rag:
     def __init__(self, use_dense: bool = True, use_static_vectors: bool = False):
         self.chunks = [json.loads(l) for l in CHUNKS.read_text().splitlines() if l.strip()]
-        self.docs = [tokenize(c["text_norm"]) for c in self.chunks]
+        self.docs = [tokenize(c.get("text_norm") or c["text"]) for c in self.chunks]
         self.bm25 = BM25(self.docs)
         # sentence-level index: an extractive answer should quote one sentence
         self.sents = []
@@ -501,7 +501,7 @@ class Rag:
             if vecs.shape[0] == len(self.chunks):
                 self.vecs = vecs
         if self.vecs is None:
-            passages = ["passage: " + c["text"] for c in self.chunks]
+            passages = ["passage: " + c.get("text_index", c["text"]) for c in self.chunks]
             self.vecs = self.model.encode(passages, normalize_embeddings=True,
                                           batch_size=16, show_progress_bar=False)
             np.save(vec_file, self.vecs)

@@ -53,16 +53,20 @@ def build() -> dict:
         text = " ".join(b["text"] for b in buf).strip()
         pages = sorted({p for b in buf for p in (b["pages"] or [b["page"]])})
         if len(text) >= 15:
-            for i, piece in enumerate(chunk_text(text)):
+            for piece in chunk_text(text):
+                label = section or "Front matter"
+                context = f"[Section: {label} | Page: {pages[0]}]"
                 chunks.append({
                     "chunk_id": f"c{len(chunks):03d}",
-                    "section": section or "Front matter",
+                    "section": label,
                     "section_no": section_no,
                     "page": pages[0],
                     "pages": pages,
                     "kind": "text",
                     "text": piece,
-                    "text_norm": search_form(piece),
+                    "context": context,
+                    "text_index": f"{context} {piece}",
+                    "text_norm": search_form(f"{context} {piece}"),
                 })
         buf = []
 
@@ -92,15 +96,19 @@ def build() -> dict:
                 for row in group:
                     lines.append(" | ".join((row + [""] * len(header))[:len(header)]))
                 text = "\n".join(lines)
+                label = section or "Front matter"
+                context = f"[Section: {label} | Page: {block['page']}]"
                 chunks.append({
                     "chunk_id": f"c{len(chunks):03d}",
-                    "section": section or "Front matter",
+                    "section": label,
                     "section_no": section_no,
                     "page": block["page"],
                     "pages": block["pages"] or [block["page"]],
                     "kind": "table",
                     "text": text,
-                    "text_norm": search_form(text),
+                    "context": context,
+                    "text_index": f"{context} {text}",
+                    "text_norm": search_form(f"{context} {text}"),
                 })
             continue
         if buf and buf[-1]["page"] != block["page"]:
