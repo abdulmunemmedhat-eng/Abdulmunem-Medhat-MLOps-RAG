@@ -578,7 +578,8 @@ class Rag:
                 mapped = EGY2MSA.get(v)
                 if mapped:
                     forms |= {mapped, stem(mapped)}
-            if not any(f in self.vocab for f in forms):
+            # the vocabulary is stemmed, so compare stemmed forms with it
+            if not any(stem(f) in self.vocab or f in self.vocab for f in forms):
                 unknown += 1
         return unknown / len(content)
 
