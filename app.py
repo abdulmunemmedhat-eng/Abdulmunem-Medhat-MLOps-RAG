@@ -22,8 +22,10 @@ def get_rag() -> Rag:
 
 AR = {
     "title": "مساعد MLOps MENA",
-    "caption": "إجابات من قاعدة معرفة المجتمع، وكل إجابة معاها القسم ورقم الصفحة في الـPDF.",
-    "placeholder": "اسأل عن المجتمع، الكورسات، الـroadmaps، الجلسات...",
+    # Arabic-only wording on purpose: a Latin word inside an Arabic line is what
+    # made the browser break the sentence in the wrong place.
+    "caption": "إجابات من قاعدة معرفة المجتمع، ومع كل إجابة القسم ورقم الصفحة من الملف.",
+    "placeholder": "اكتب سؤالك عن المجتمع أو الكورسات أو الجلسات أو خرائط التعلّم...",
     "clear": "امسح الشات",
     "examples": "أمثلة",
     "source": "المقطع الأصلي من الـPDF",
@@ -31,8 +33,8 @@ AR = {
 }
 EN = {
     "title": "MLOps MENA assistant",
-    "caption": "Answers from the community knowledge base, each one with its section and PDF page.",
-    "placeholder": "Ask about the community, courses, roadmaps, sessions...",
+    "caption": "Answers from the community knowledge base, each one with its section and page.",
+    "placeholder": "Ask about the community, courses, roadmaps or sessions...",
     "clear": "Clear chat",
     "examples": "Examples",
     "source": "Source passage from the PDF",
@@ -40,7 +42,7 @@ EN = {
 }
 
 EXAMPLES = [
-    "مين مؤسسة مجتمع MLOps MENA؟",
+    "مين مؤسسة المجتمع؟",
     "الورشة هتكون فين؟",
     "أقدر أدفع إزاي؟",
     "What is the refund policy for paid courses?",
@@ -51,8 +53,10 @@ st.session_state.setdefault("messages", [])
 arabic_ui = True
 
 with st.sidebar:
-    st.markdown("### " + (AR["title"] if arabic_ui else EN["title"]))
-    st.caption(AR["caption"] if arabic_ui else EN["caption"])
+    st.markdown('<h3 dir="rtl" style="text-align:right;margin-bottom:0.2rem">مساعد '
+                '<span dir="ltr">MLOps MENA</span></h3>', unsafe_allow_html=True)
+    st.markdown('<div dir="rtl" style="text-align:right;color:#4b5563;font-size:0.85rem;'
+                'margin-bottom:0.8rem">' + AR["caption"] + "</div>", unsafe_allow_html=True)
     if st.button(AR["clear"], use_container_width=True):
         st.session_state.messages = []
         st.rerun()
@@ -63,12 +67,14 @@ with st.sidebar:
             st.session_state.pending = example
             st.rerun()
     st.divider()
-    st.markdown('<div dir="rtl" style="color:#6b7280;font-size:0.8rem">'
-                'استرجاع BM25 + متجهات محسوبة مسبقًا · بدون أي مفتاح API · '
-                'الإجابات مستخرجة من النص، مش مولّدة.</div>', unsafe_allow_html=True)
+    st.markdown('<div dir="rtl" style="color:#6b7280;font-size:0.8rem;text-align:right">'
+                'الاسترجاع بكلمات مفتاحية مع متجهات محسوبة مسبقًا، بدون أي مفتاح. '
+                'الإجابات مستخرجة من نص الملف، مش مولّدة.</div>', unsafe_allow_html=True)
 
-st.title(AR["title"])
-st.caption(AR["caption"])
+st.markdown('<h1 dir="rtl" style="text-align:right;font-size:2.1rem;margin-bottom:0.1rem">'
+            'مساعد <span dir="ltr">MLOps MENA</span></h1>', unsafe_allow_html=True)
+st.markdown('<div dir="rtl" style="text-align:right;color:#4b5563;margin-bottom:1.1rem">'
+            + AR["caption"] + "</div>", unsafe_allow_html=True)
 
 def render_answer(evidence: str, section: str, page, is_arabic: bool) -> None:
     """Arabic and Latin in one line needs an explicit direction, or the browser
