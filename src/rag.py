@@ -403,6 +403,10 @@ class Rag:
         self.sent_vecs = None
         self.static_vectors = False
         self.term_sents: dict[str, list[int]] = {}
+        # words that the document itself uses as section titles ("Partners",
+        # "Consultations", "Student guides"): if the question asks for one of
+        # those, the answer has to come from that section
+        self.section_vocab = {t for c in self.chunks for t in tokenize(c["section"])}
         if use_dense:
             try:
                 self._load_dense()
@@ -646,6 +650,11 @@ class Rag:
             top_group = max(range(len(groups)), key=lambda i2: gw[i2])
             if top_group not in hits and top_group not in sec_hits:
                 score *= 0.85
+            # the corpus has a section titled with the question's rarest word, so
+            # a sentence from another section is answering a different question
+            if (top_group not in sec_hits
+                    and any(m in self.section_vocab for m in groups[top_group])):
+                score *= 0.80
             if chunk_sims is not None:
                 score += 0.12 * float(chunk_sims[sent.get("chunk_idx", 0)])
 
