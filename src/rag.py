@@ -187,6 +187,18 @@ EGY_FILLER = {"ولا", "لأ", "لا", "دلوقتي", "دلوقتى", "كما�
               "جدا", "قوي", "يعني", "بس", "لسه", "تاني", "كده", "كدا", "قد", "ايه"}
 
 
+NAME_RE = re.compile(r"\b[A-Z][a-z]{2,}\s+[A-Z][a-z]{2,}")
+
+
+def has_person(text: str) -> bool:
+    """A person is a role word, or a capitalised full name that is not simply the
+    first two words of the sentence ("The MLOps Practitioner Course" is not a name)."""
+    if PERSON_RE.search(text):
+        return True
+    m = NAME_RE.search(text)
+    return bool(m and m.start() > 0)
+
+
 def question_kinds(text: str) -> list[str]:
     t = text.lower()
     kinds = []
@@ -646,10 +658,8 @@ class Rag:
                 score += 0.10
             if "number" in kinds and NUMBER_RE.search(text):
                 score += 0.10
-            if "who" in kinds and PERSON_RE.search(text):
+            if "who" in kinds and has_person(text):
                 score += 0.12
-            if "who" in kinds and re.search(r"\b[A-Z][a-z]+ [A-Z][a-z]+", text):
-                score += 0.08  # a capitalised full name is a person
             if "why" in kinds and REASON_RE.search(text):
                 score += 0.08
             if "yesno" in kinds and YESNO_RE.search(text):
@@ -657,8 +667,7 @@ class Rag:
 
             if ("number" in kinds or "duration" in kinds) and not re.search(r"\d", text):
                 score *= 0.70  # a price or a length is a number
-            if "who" in kinds and not (PERSON_RE.search(text)
-                                       or re.search(r"\b[A-Z][a-z]+ [A-Z][a-z]+", text)):
+            if "who" in kinds and not has_person(text):
                 score *= 0.75
             if "where" in kinds and not PLACE_RE.search(text):
                 score *= 0.80
@@ -878,7 +887,9 @@ def _is_empty_row(text: str) -> bool:
     if "|" not in t:
         return False
     cells = [c.strip() for c in t.split("|")]
-    return sum(1 for c in cells if c in {"-", "", "—", "n/a", "؟"}) >= 2
+    if any(c.lower() in {"n/a", "na", "-", "—"} for c in cells[1:]):
+        return True
+    return sum(1 for c in cells if c in {"-", "", "—", "؟"}) >= 2
 
 
 def _is_heading_like(text: str) -> bool:
