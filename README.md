@@ -122,19 +122,19 @@ Full tables: `reports/eval30_before.md` and `reports/eval30_after.md` (tuning se
 
 | set | questions | before the sentence-scorer rework | after | note |
 |---|---|---|---|---|
-| tuning set (15 Egyptian Arabic + 15 English, 4 out of scope) | 30 | 12 | **20** | written for this rework, so it is a tuning set, not an accuracy estimate |
+| tuning set (15 Egyptian Arabic + 15 English, 4 out of scope) | 30 | 12 | **21** | written for this rework, so it is a tuning set, not an accuracy estimate |
 | dev | 26 | 19 | 16 | was used for tuning earlier; regression test |
-| held-out 1 | 14 | 9 | 8 | frozen, never tuned on |
+| held-out 1 | 14 | 9 | 7 | frozen, never tuned on |
 | held-out 2 | 14 | 5 | 6 | frozen, never tuned on |
 | five questions, extractive | 5 | 2 | 2 | one answer partial |
 | five questions, LLM (SovereignEG) | 5 | 5 | 5 | every citation checked against the PDF page |
 
-In-scope / out-of-scope split after the rework: tuning set 16/26 in scope and 4/4 out of
-scope (before: 9/26 and 3/4); dev 12/22 and 4/4; held-out 1 4/10 and 4/4; held-out 2
+In-scope / out-of-scope split after the rework: tuning set 17/26 in scope and 4/4 out of
+scope (before: 9/26 and 3/4); dev 12/22 and 4/4; held-out 1 3/10 and 4/4; held-out 2
 2/10 and 4/4.
 
-Read the four numbers honestly: the rework is +8 on the set it was built for, +1 on
-held-out 2, -1 on held-out 1 and -3 on dev. dev is the set the first scorer was tuned
+Read the four numbers honestly: the rework is +9 on the set it was built for, +1 on
+held-out 2, -2 on held-out 1 and -3 on dev. dev is the set the first scorer was tuned
 against, so it is the set that flatters the old code; the two held-out sets, which were
 never tuned on, move by one question each. What the rework reliably fixed is the failure
 it aimed at: a question whose answer sentence is in the index but loses to a sentence
@@ -204,18 +204,22 @@ pure-Python BM25. No API, no key, $0/month. Embeddings are cached in `index/`.
   `كام -> كم`, `امتى -> متى`, `مين -> من`, `ليه -> لماذا`, `ازاي -> كيف`) and colloquial
   vocabulary is mapped to the words the documents use (`تول جايد -> tool guide`,
   `كونسلتيشن -> consultation`). Nothing is downloaded and no key is used.
-* Measured after that rework: tuning set 20/30, dev 16/26 (in-scope 12/22, out-of-scope
-  4/4), held-out 1 8/14 (4/10, 4/4), held-out 2 6/14 (2/10, 4/4). Before the rework the
-  same sets were 12/30, 19/26, 9/14 and 5/14. The full before/after tables are
+* Measured after that rework: tuning set 21/30 (in-scope 17/26, out-of-scope 4/4), dev
+  16/26 (12/22, 4/4), held-out 1 7/14 (3/10, 4/4), held-out 2 6/14 (2/10, 4/4). Before the
+  rework the same sets were 12/30, 19/26, 9/14 and 5/14. The full before/after tables are
   `reports/eval30_before.md` and `reports/eval30_after.md`; the three older sets were run
   again after the change and their tables are in `eval/`. dev is the set the first scorer
   was tuned on, so its drop is the price of a scorer built for a different failure mode;
   the two held-out sets, never tuned on, move by one question each (see the Evaluation
   section for the honest reading).
-* Remaining Egyptian-Arabic failures on the tuning set: `t07` certificate language (the
-  sentence exists on page 8 but a refund sentence wins), `t12` consultation availability
-  (refused although "حاليا مفيش خبراء متاحين للحجز" is on page 17), `t13` company services
-  (a sentence that repeats "community/services/companies" beats the services list).
+* Remaining failures on the tuning set (9 of 30): `t05` recordings storage, `t07`
+  certificate language, `t08` course instructor, `t11` which roadmap to start with, `t13`
+  company services, `u02` tool guides count, `u05` recording retention (stated in Arabic
+  only), `u06` payment after acceptance, `u07` partners. Three are refusals of questions
+  the corpus can answer; the rest are sentences that share words with the question but do
+  not answer it. The one held-out question this round cost is `v07` (YouTube video count),
+  which the number-adjacency rule now sends to a course row; that rule gained more than it
+  cost across the four sets, so it stayed.
 * Page numbers in this file: the printed footers on physical pages 16 and 17 are swapped
   (page 16 prints "Page 17 / 19", page 17 prints "Page 16 / 19"). Citations use the
   physical PDF page. The eval key was corrected for four questions after checking the PDF.

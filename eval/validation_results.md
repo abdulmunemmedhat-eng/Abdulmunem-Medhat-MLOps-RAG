@@ -1,4 +1,4 @@
-# Evaluation - 8/14 passed
+# Evaluation - 7/14 passed
 
 | id | lang | question | expected | bot answer | cited | pass |
 |---|---|---|---|---|---|---|
@@ -7,8 +7,8 @@
 | v03 | ar-eg | الكتاب اللي بيقروا فيه اسمه ايه؟ | Designing Machine Learning Systems (Chip Huyen) | قبل وأثناء وبعد القراءة | 10/11/2026 /  / المصدر: Book Club — صفحة 15 | Book Club p15 | FAIL |
 | v04 | ar-eg | لو غيرت رأيي بعد ما دفعت، هرجع فلوسي؟ | استرداد كامل قبل بداية الكورس، أو خلال 7 أيام من أول سيشن لو مفيش شهادة | بعد كده مفيش استرداد, ومن غيرأي رسوم. لو الأكاديمية لغت الكورس أو أجلته أكترمن 14 يوم: استرداد كامل. /  / المصدر: 12. Policies - Refunds (pasted again from Arabic page) — صفحة 17 | 12. Policies - Refunds (pasted again fro p17 | PASS |
 | v05 | ar-eg | الشهادة بتطلع إمتى؟ | لما تتفرج على كل الفيديوهات المطلوبة وتجيب 80% في كل كويز | لا أعرف. بياناتي تغطي MLOps MENA فقط، وهذا السؤال خارج نطاقها. / يمكنك سؤال المجتمع مباشرة: واتساب وتيليجرام وديسكورد (كل القنوات موجودة في قسم القنوات)، أو راسلهم على hello@mlopsmena.com. |  pNone | FAIL |
-| v06 | ar-eg | الرودماب بياخد وقت قد ايه؟ | Basic MLOps Engineer: من 6 لـ9 شهور بمعدل 10-15 ساعة في الأسبوع | معرفش. البيانات اللي عندي عن MLOps MENA بس، والسؤال ده برّه نطاقها. / تقدر تسأل المجتمع نفسه: واتساب وتيليجرام وديسكورد (كل القنوات موجودة في قسم القنوات)، أو راسلهم على hello@mlopsmena.com. |  pNone | FAIL |
-| v07 | ar-eg | عندهم كام فيديو على اليوتيوب؟ | 108 فيديو | YouTube videos | 108 | YouTube channel | فيديو /  / المصدر: 2. Statistics - community size () (الأرقام) — صفحة 3 | 2. Statistics - community size () (الأرق p3 | PASS |
+| v06 | ar-eg | الرودماب بياخد وقت قد ايه؟ | Basic MLOps Engineer: من 6 لـ9 شهور بمعدل 10-15 ساعة في الأسبوع | DevOps to MLOps Transition | DevOps → MLOps | شهونر ساعة | 5 | 31 /  / المصدر: 7. Roadmaps / خرائط التعلم — صفحة 11 | 7. Roadmaps / خرائط التعلم p11 | FAIL |
+| v07 | ar-eg | عندهم كام فيديو على اليوتيوب؟ | 108 فيديو | الإجابة موجودة في المصدر بالإنجليزي فقط. / Optional = 6 videos (Docker, FastAPI, GitHub Actions, Prometheus & Grafana, final project). /  / المصدر: 5. Kubernetes deployment strategies (2 short videos): recreate, rolling  | 5. Kubernetes deployment strategies (2 s p9 | FAIL |
 | v08 | ar-eg | الأكاديمية بتقدم الكورسات بأي لغة؟ | عربي وإنجليزي | الإجابة موجودة في المصدر بالإنجليزي فقط. / The Academy is the course platform of the MLOps MENA Community. /  / المصدر: 5. MLOps MENA Academy - academy.mlopsmena.com — صفحة 8 | 5. MLOps MENA Academy - academy.mlopsmen p8 | FAIL |
 | v09 | ar-eg | أقدر أدفع إزاي؟ | InstaPay أو Vodafone Cash (محفظة موبايل) بعد القبول | )2 بعد القبول ادفع ب InstaPay أو Vodafone Cash ((محفظة موبايل)) وارفع إثبات الدفع. /  / المصدر: 5. MLOps MENA Academy - academy.mlopsmena.com — صفحة 8 | 5. MLOps MENA Academy - academy.mlopsmen p8 | PASS |
 | v10 | ar-eg | مين مسؤول عن المحتوى في الفريق؟ | زكريا أحمد - AI Content Lead | قائد فريق المحتوى: زكريا أحمد. قائدة فريق البحث: خديجة أحيدوس. /  / المصدر: Founder and directors — صفحة 5 | Founder and directors p5 | PASS |
