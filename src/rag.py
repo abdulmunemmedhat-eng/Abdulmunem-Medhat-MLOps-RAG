@@ -408,7 +408,10 @@ class BM25:
 class Rag:
     def __init__(self, use_dense: bool = True, use_static_vectors: bool = False):
         self.chunks = [json.loads(l) for l in CHUNKS.read_text().splitlines() if l.strip()]
-        self.docs = [tokenize(c.get("text_norm") or c["text"]) for c in self.chunks]
+        # BM25F: the section label is the strongest signal a chunk has, so its
+        # terms are repeated and outweigh the same word buried in the body
+        self.docs = [tokenize(c["section"]) * 3 + tokenize(c.get("text_norm") or c["text"])
+                     for c in self.chunks]
         self.bm25 = BM25(self.docs)
         # sentence-level index: an extractive answer should quote one sentence
         self.sents = []
