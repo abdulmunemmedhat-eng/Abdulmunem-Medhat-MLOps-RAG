@@ -431,9 +431,12 @@ class BM25:
 class Rag:
     def __init__(self, use_dense: bool = True, use_static_vectors: bool = False):
         self.chunks = [json.loads(l) for l in CHUNKS.read_text().splitlines() if l.strip()]
-        # BM25F: the section label is the strongest signal a chunk has, so its
-        # terms are repeated and outweigh the same word buried in the body
-        self.docs = [tokenize(c["section"]) * 3 + tokenize(c.get("text_norm") or c["text"])
+        # BM25F field weights: title x2, bilingual label x1, body x1. The title is
+        # the document's own heading; the label carries the same heading in the
+        # other language plus its synonyms; the body is the prose itself.
+        self.docs = [tokenize(c["section"]) * 2
+                     + tokenize(c.get("section_label", ""))
+                     + tokenize(c["text"])
                      for c in self.chunks]
         # b=0.25 for the chunk index: a short table row or one-line sentence must
         # not outrank a full paragraph just because BM25 normally rewards brevity
