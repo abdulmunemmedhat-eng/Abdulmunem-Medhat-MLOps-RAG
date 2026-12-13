@@ -1034,9 +1034,8 @@ class Rag:
         # picked, measured against the highest IDF the corpus has. The operating
         # point comes from five trap questions written for it (eval/traps5.jsonl)
         # plus dev, never from the holdout.
-        conf = self.confidence(q, best["chunk"])
-        low_confidence = conf < 0.2 and q.unknown_ratio >= 0.3
-        if weak_retrieval or no_real_match or mostly_unknown or low_confidence:
+        conf = self.confidence(q, best["chunk"])  # reported, not used to refuse
+        if weak_retrieval or no_real_match or mostly_unknown:
             return self._idk(q, ranked, scored)
         parts: list[str] = []
         if answer_span == "section" and best.get("idx") is not None:
