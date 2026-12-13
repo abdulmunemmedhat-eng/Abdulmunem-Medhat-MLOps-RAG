@@ -302,7 +302,9 @@ def analyze(question: str) -> Query:
 
 
 # ---------------------------------------------------------------- index side
-AR_SUFFIXES = ("ين", "ون", "ات")
+# suffix -> the shortest remainder it may leave behind.  "ات" needs four
+# letters left, otherwise خدمات becomes خدم and الشركات becomes للشرك.
+AR_SUFFIXES = (("ين", 3), ("ون", 3), ("ات", 4))
 
 
 def stem(token: str) -> str:
@@ -311,8 +313,8 @@ def stem(token: str) -> str:
     Arabic plurals matter as much: 'متاحين' has to match 'متاح', or a sentence
     that answers the question is invisible to it.
     """
-    for suffix in AR_SUFFIXES:
-        if token.endswith(suffix) and len(token) - len(suffix) >= 3:
+    for suffix, keep in AR_SUFFIXES:
+        if token.endswith(suffix) and len(token) - len(suffix) >= keep:
             return token[: -len(suffix)]
     for suffix in ("ingly", "edly", "ing", "ers", "er", "ed", "es", "s"):
         if token.endswith(suffix) and len(token) - len(suffix) >= 3:
