@@ -116,6 +116,11 @@ SYNONYMS = {
     "كاتب": ["author"], "كاتبه": ["author"], "مؤلف": ["author"],
     "بيقروه": ["reads", "book"], "بيقرا": ["reads"],
     "بداية": ["start"], "نهاية": ["end"], "بعدين": ["after"],
+    "تتخزن": ["stored", "drive", "folder"], "بتتخزن": ["stored", "drive"],
+    "تخزين": ["storage", "drive", "folder"], "مخزن": ["stored", "archive"],
+    "قبول": ["acceptance", "accepted"], "القبول": ["acceptance", "accepted"],
+    "تسجيلات": ["recordings"], "تفضل": ["stays", "remain"],
+    "بتفضل": ["stays", "remain"], "بتتشال": ["removed"], "تشال": ["removed"],
     "بتطلع": ["issued", "issue"], "بيطلع": ["issued"],
     "أحصل": ["get", "issued", "obtain"], "احصل": ["get", "issued", "obtain"], "لغه": ["language", "english"],
     "لغات": ["language"], "بيقدم": ["offers", "services", "provides"],
@@ -128,7 +133,13 @@ EN_SYNONYMS = {
     "venue": ["location", "place", "campus", "assiut"],
     "location": ["venue", "place", "where"],
     "teacher": ["instructor"], "trainer": ["instructor"],
-    "recordings": ["recording", "youtube", "drive"],
+    "recordings": ["recording", "youtube", "drive", "تسجيلات", "سيشنز"],
+    "recording": ["recordings", "تسجيلات"],
+    "stay": ["stays", "remain", "بتفضل", "تفضل"],
+    "stays": ["remain", "بتفضل"],
+    "stored": ["drive", "folder", "تتخزن"],
+    "accepted": ["acceptance", "قبول", "القبول"],
+    "start": ["roadmap", "recommend", "أبدأ"],
     "verify": ["verification", "certificate"],
     "tools": ["tool", "guides"], "guide": ["guides", "tool"],
     "partners": ["partner", "zomra", "devisionx", "datacamp"],
@@ -156,6 +167,7 @@ PERSON_RE = re.compile(
 REASON_RE = re.compile(r"because|so that|funds|funded|why|عشان|علشان|لأن|لان|بسبب|حتى", re.I)
 YESNO_RE = re.compile(
     r"\byes\b|\bno\b|\bnot\b|never|none|مفيش|لا يوجد|أيوه|ايوه|نعم|غير متاح|متاح|مش متاح", re.I)
+START_RE = re.compile(r"start with|start here|أبدأ|ابدأ|recommend|بنصح|transition|roadmap|begin", re.I)
 STALE_RE = re.compile(r"\bOLD\b|old homepage|snapshot|outdated|older than|no longer|previously"
                       r"|نسخة قديمة|قديم", re.I)
 BOILER_RE = re.compile(
@@ -216,6 +228,8 @@ def question_kinds(text: str) -> list[str]:
         kinds.append("yesno")
     if re.search(r"\bhow long\b|how many (days|weeks|hours)|كام (يوم|ساعة|أسبوع)|قد ايه|قدإيه", t):
         kinds.append("duration")
+    if re.search(r"أبدأ|ابدأ|منين أبدأ|\bwhere (do|should) i (start|begin)\b|which .* (start|follow)", t):
+        kinds.append("start")
     return kinds
 
 # Refusal thresholds.  Chosen from the score spread of the dev set only:
@@ -680,6 +694,8 @@ class Rag:
                 score += 0.08
             if "yesno" in kinds and YESNO_RE.search(text):
                 score += 0.10
+            if "start" in kinds and START_RE.search(text):
+                score += 0.12
 
             if ("number" in kinds or "duration" in kinds) and not re.search(r"\d", text):
                 score *= 0.70  # a price or a length is a number
