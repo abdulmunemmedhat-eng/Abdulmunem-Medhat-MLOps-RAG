@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from src.normalize import fold_arabic, search_form  # noqa: E402
-from src.rag import Rag  # noqa: E402
+from src.rag import Rag, analyze  # noqa: E402
 
 CHANNEL_HINT = ["hello@mlopsmena", "discord", "whatsapp", "telegram", "ديسكورد", "واتساب", "تيليجرام"]
 
@@ -51,8 +51,16 @@ def main() -> None:
     items = [json.loads(l) for l in qs_path.read_text().splitlines() if l.strip()]
     rag = Rag(use_dense=True)
     rows = []
+    recall_hits = recall_total = 0
     for item in items:
         res = rag.answer(item["q"], mode="extractive", answer_span=span)
+        # Recall@5: is a chunk from an expected page among the five retrieved?
+        recall = None
+        if not item["oos"]:
+            ranked = rag.retrieve(analyze(item["q"]), k=5)
+            recall = any(r["chunk"]["page"] in item["pages"] for r in ranked)
+            recall_total += 1
+            recall_hits += int(bool(recall))
         ok, why = grade(item, res)
         rows.append({
             "id": item["id"], "lang": item["lang"], "question": item["q"],
@@ -61,6 +69,7 @@ def main() -> None:
             "cited_section": res["section"], "cited_page": res["page"],
             "refused": res["refused"], "pass": "PASS" if ok else "FAIL", "why": why,
             "best_dense": res["best_dense"], "best_bm25": res["best_bm25"],
+            "recall_at_5": "" if recall is None else str(bool(recall)),
         })
         print(f"{'PASS' if ok else 'FAIL'} {item['id']}: {item['q'][:52]} -> {why}")
     with out_csv.open("w", newline="") as fh:
@@ -75,7 +84,7 @@ def main() -> None:
         md.append(f"| {r['id']} | {r['lang']} | {r['question']} | {r['expected']} | {r['actual'][:220]} | "
                   f"{r['cited_section'][:40]} p{r['cited_page']} | {r['pass']} |")
     out_md.write_text("\n".join(md) + "\n")
-    print(f"\n{n_pass}/{len(rows)} passed -> {out_md}")
+    print(f"\n{n_pass}/{len(rows)} passed | Recall@5 {recall_hits}/{recall_total} -> {out_md}")
 
 
 if __name__ == "__main__":
