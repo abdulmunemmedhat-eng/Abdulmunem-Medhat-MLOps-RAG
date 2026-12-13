@@ -82,7 +82,7 @@ def _direction(text: str) -> str:
 
 
 def render_answer(evidence: str, section: str, page, is_arabic: bool,
-                  note: str = "") -> None:
+                  note: str = "", parts: list[str] | None = None) -> None:
     """One direction per line.
 
     Mixing an Arabic note and an English sentence inside a single rtl div is what
@@ -94,13 +94,14 @@ def render_answer(evidence: str, section: str, page, is_arabic: bool,
         st.markdown(
             f'<div dir="rtl" style="text-align:right;color:#6b7280;font-size:0.95rem;'
             f'margin-bottom:4px">{html.escape(note)}</div>', unsafe_allow_html=True)
-    direction = _direction(evidence)
-    align = "right" if direction == "rtl" else "left"
-    shown = evidence.replace(" | ", " · ").replace("|", " · ")
-    st.markdown(
-        f'<div dir="{direction}" style="font-size:1.05rem;line-height:1.9;'
-        f'text-align:{align}">{html.escape(shown)}</div>',
-        unsafe_allow_html=True)
+    for part in parts or [evidence]:
+        direction = _direction(part)
+        align = "right" if direction == "rtl" else "left"
+        shown = part.replace(" | ", " · ").replace("|", " · ")
+        st.markdown(
+            f'<div dir="{direction}" style="font-size:1.05rem;line-height:1.9;'
+            f'text-align:{align};margin-bottom:2px">{html.escape(shown)}</div>',
+            unsafe_allow_html=True)
     if section or page:
         if is_arabic:
             st.markdown(
@@ -120,7 +121,7 @@ for message in st.session_state.messages:
         if message["role"] == "assistant":
             render_answer(message["content"], message.get("section", ""),
                           message.get("page"), message.get("arabic", True),
-                          message.get("note", ""))
+                          message.get("note", ""), message.get("parts"))
         else:
             st.markdown(message["content"])
 
@@ -136,9 +137,10 @@ if prompt:
     passage = next((c["text"] for c in rag.chunks if c["chunk_id"] == result.get("chunk_id")), "")
     is_ar = result["lang"] == "ar"
     evidence = result["evidence"] or result["answer"].partition("\n\n")[0]
+    parts = result.get("evidence_parts") or [evidence]
     note = result.get("note", "")
     with st.chat_message("assistant"):
-        render_answer(evidence, result["section"], result["page"], is_ar, note)
+        render_answer(evidence, result["section"], result["page"], is_ar, note, parts)
         if passage:
             with st.expander(AR["source"]):
                 st.markdown(f'<div dir="auto" style="line-height:1.8">{html.escape(passage[:1200])}</div>',
@@ -149,4 +151,4 @@ if prompt:
             st.caption(f"{result['mode']} · page {result['page'] or '-'} · {result['section'] or '-'}")
     st.session_state.messages.append({"role": "assistant", "content": evidence,
                                       "section": result["section"], "page": result["page"],
-                                      "arabic": is_ar, "note": note})
+                                      "arabic": is_ar, "note": note, "parts": parts})

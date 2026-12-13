@@ -136,7 +136,10 @@ scope (before: 9/26 and 3/4); dev 12/22 and 4/4; held-out 1 3/10 and 4/4; held-o
 The answer is returned as a passage window: the best sentence plus its immediate
 neighbours inside the same chunk. A chunk is one page of one section, so a window never
 crosses a page or a section, and a neighbour is added only when both sentences are plain
-prose - never a heading, a question line, a table row or boilerplate. That mode is the
+prose - never a heading, a question line, a table row or boilerplate - and only when it
+shares a content word with the question or with the sentence already in the window, so a
+sentence about a different topic on the same page is left out. The app shows each sentence
+of the window on its own line with its own text direction. That mode is the
 app default because it scored better on every set than quoting one sentence alone:
 tuning 24/30 vs 21/30, dev 16/26 vs 16/26, held-out 1 7/14 vs 7/14, held-out 2 6/14 vs
 6/14 (sum 53 vs 50). `Rag.answer(..., answer_span="sentence")` still gives the single

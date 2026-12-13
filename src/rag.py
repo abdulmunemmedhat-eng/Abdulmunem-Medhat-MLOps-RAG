@@ -756,19 +756,25 @@ class Rag:
                     or BOILER_RE.search(text) or _is_table_header(text)
                     or _is_empty_row(text) or text.count("|") >= 2)
 
-    def passage_window(self, idx: int, max_chars: int = 420) -> str:
+    def passage_window(self, idx: int, q: "Query | None" = None,
+                       max_chars: int = 420) -> list[str]:
         """The best sentence plus its immediate neighbours inside the same chunk.
 
         A chunk is one page of one section, so a window never crosses a page or a
-        section. Neighbours are taken only when both sides are plain prose: a
-        sentence that sits next to a heading or a table row stays alone.
+        section. Neighbours are taken only when both sides are plain prose (a
+        sentence next to a heading or a table row stays alone) and when the
+        neighbour is about the same thing: it has to share a content word with the
+        question or with the sentence already in the window. A sentence about a
+        different topic on the same page is left out.
         """
         sent = self.sents[idx]
         ids = self.chunk_sents.get(sent["chunk_idx"], [])
         if not ids or not self._mergeable(sent["text"]):
-            return sent["text"]
+            return [sent["text"]]
+        q_terms = {t for g in (q.groups if q else []) for t in g}
         pos = ids.index(idx)
         parts = [sent["text"]]
+        window_terms = set(tokenize(sent["text"]))
         for step in (-1, 1):
             j = pos + step
             if not (0 <= j < len(ids)):
@@ -776,11 +782,15 @@ class Rag:
             nb = self.sents[ids[j]]["text"]
             if not self._mergeable(nb):
                 continue
+            nb_terms = set(tokenize(nb))
+            if not (nb_terms & q_terms or nb_terms & window_terms):
+                continue  # same page, different topic
             candidate = ([nb] + parts) if step < 0 else (parts + [nb])
             if len(" ".join(candidate)) > max_chars:
                 continue
             parts = candidate
-        return " ".join(parts)
+            window_terms |= nb_terms
+        return parts
 
     # ------------------------------------------------------------ LLM layer
     def _context_block(self, ranked: list[dict], n: int = 6) -> str:
@@ -880,10 +890,12 @@ class Rag:
         mostly_unknown = q.unknown_ratio >= 0.5 and core_bm25 < BM25_SOFT
         if weak_retrieval or no_real_match or mostly_unknown:
             return self._idk(q, ranked, scored)
+        parts: list[str] = []
         if answer_span == "window" and best.get("idx") is not None:
-            evidence = _clean_sentence(self.passage_window(best["idx"]))
+            parts = [_clean_sentence(x) for x in self.passage_window(best["idx"], q=q)]
         else:
-            evidence = _clean_sentence(best["text"])
+            parts = [_clean_sentence(best["text"])]
+        evidence = " ".join(x for x in parts if x)
         chunk = best["chunk"]
         is_ar = bool(re.search(r"[\u0600-\u06FF]", evidence))
         note = ""
@@ -895,7 +907,7 @@ class Rag:
         return {
             "question": question, "lang": q.lang, "egyptian": q.egyptian,
             "answer": f"{note}{evidence}\n\n{citation}", "evidence": evidence,
-            "note": note.strip(),
+            "note": note.strip(), "evidence_parts": [x for x in parts if x],
             "refused": False, "section": chunk["section"], "page": chunk["page"],
             "chunk_id": chunk["chunk_id"], "score": round(best["score"], 3),
             "best_dense": round(best_dense, 3), "best_bm25": round(best_bm25, 2),
