@@ -98,9 +98,9 @@ def main() -> None:
                   f"{r['cited_section'][:40]} p{r['cited_page']} | {r['pass']} |")
     out_md.write_text("\n".join(md) + "\n")
     strict_pass = sum(1 for r in rows if r["strict"] == "PASS")
-    false_reject = sum(1 for r in rows if r["refused"] == "True" and r["expected_pages"])
+    false_reject = sum(1 for r in rows if bool(r["refused"]) and r["expected_pages"])
     traps = [r for r in rows if not r["expected_pages"]]
-    true_reject = sum(1 for r in traps if r["refused"] == "True")
+    true_reject = sum(1 for r in traps if bool(r["refused"]))
     print(f"strict {strict_pass} | false_reject {false_reject} | "
           f"true_reject {true_reject}/{len(traps)}")
     print(f"\n{n_pass}/{len(rows)} passed | Recall@1 {int(r1)}/{recall_total} "

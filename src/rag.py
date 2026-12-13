@@ -644,6 +644,32 @@ class Rag:
         return ranked[:k]
 
     # ------------------------------------------------------- out of scope
+    # words that only carry the shape of the question, never its subject
+    QUESTION_STOP = set("""ايه إيه فين امتى إمتى كام بكام هل أنا عايز عاوز محتاج إزاي ازاي ليه ليش
+    مين ما ماذا كيف متى أين اين كم قد ولا لأ which what where when who whom whose why how
+    can could do does did is are was were the a an of to in for on at by with about""".split())
+
+    def confidence(self, q: Query, chunk: dict) -> float:
+        """How much of what was asked is actually in the retrieved chunk, 0..1.
+
+        The denominator counts every content word of the question at its IDF, and
+        a word the corpus has never seen counts at the highest IDF there is: a
+        question built from one familiar word ("course") plus an unseen one
+        ("graphic design") must not look like a 95% match.
+        """
+        max_idf = math.log(1 + max(1, self.bm25.N))
+        toks = set(tokenize(chunk.get("text_index", chunk["text"])))
+        total = got = 0.0
+        for g in (q.groups or [[t] for t in q.terms]):
+            if all(m in self.QUESTION_STOP or m in STOP or m in AR_STOP for m in g):
+                continue
+            idf = self.bm25.idf.get(g[0])
+            weight = idf if idf is not None else max_idf
+            total += weight
+            if any(m in toks for m in g):
+                got += weight
+        return round(got / total, 3) if total else 0.0
+
     def _unknown_ratio(self, q: Query) -> float:
         """Share of the question's *content* words that the corpus has never seen."""
         content = [t for t in q.raw_terms if t not in EGY_FUNCTION]
@@ -1004,7 +1030,13 @@ class Rag:
         # words it did match are thin: that is a question about something else
         core_bm25 = max(self.bm25.scores(q.raw_terms), default=0.0)
         mostly_unknown = q.unknown_ratio >= 0.5 and core_bm25 < BM25_SOFT
-        if weak_retrieval or no_real_match or mostly_unknown:
+        # calibrated abstention: how much of what was asked is in the chunk we
+        # picked, measured against the highest IDF the corpus has. The operating
+        # point comes from five trap questions written for it (eval/traps5.jsonl)
+        # plus dev, never from the holdout.
+        conf = self.confidence(q, best["chunk"])
+        low_confidence = conf < 0.2 and q.unknown_ratio >= 0.3
+        if weak_retrieval or no_real_match or mostly_unknown or low_confidence:
             return self._idk(q, ranked, scored)
         parts: list[str] = []
         if answer_span == "section" and best.get("idx") is not None:
@@ -1030,6 +1062,7 @@ class Rag:
             "chunk_id": chunk["chunk_id"], "score": round(best["score"], 3),
             "best_dense": round(best_dense, 3), "best_bm25": round(best_bm25, 2),
             "coverage": best["cov"], "unknown_ratio": round(q.unknown_ratio, 2),
+            "confidence": conf,
             "alternatives": [{"section": r["chunk"]["section"], "page": r["chunk"]["page"],
                               "score": round(r["score"], 3), "text": r["text"][:80]}
                              for r in scored[1:4]],
