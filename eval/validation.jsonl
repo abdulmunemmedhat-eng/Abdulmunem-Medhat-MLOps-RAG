@@ -1,0 +1,14 @@
+{"id":"v01","lang":"ar-eg","q":"الورشة هتكون فين؟","expect":"في جامعة بدر بأسيوط","pages":[1,18],"keywords":["بدر","badr"],"oos":false}
+{"id":"v02","lang":"ar-eg","q":"مين اللي بيدير المجتمع مع آية؟","expect":"مديرو المجتمع: باسم أبو سيف، عمر صلاح، حسام محسن","pages":[5],"keywords":["basem","omar salah","باسم"],"oos":false}
+{"id":"v03","lang":"ar-eg","q":"الكتاب اللي بيقروا فيه اسمه ايه؟","expect":"Designing Machine Learning Systems (Chip Huyen)","pages":[7,15],"keywords":["designing machine learning systems"],"oos":false}
+{"id":"v04","lang":"ar-eg","q":"لو غيرت رأيي بعد ما دفعت، هرجع فلوسي؟","expect":"استرداد كامل قبل بداية الكورس، أو خلال 7 أيام من أول سيشن لو مفيش شهادة","pages":[17],"keywords":["استرداد","refund"],"oos":false}
+{"id":"v05","lang":"ar-eg","q":"الشهادة بتطلع إمتى؟","expect":"لما تتفرج على كل الفيديوهات المطلوبة وتجيب 80% في كل كويز","pages":[9,10,16],"keywords":["80"],"oos":false}
+{"id":"v06","lang":"ar-eg","q":"الرودماب بياخد وقت قد ايه؟","expect":"Basic MLOps Engineer: من 6 لـ9 شهور بمعدل 10-15 ساعة في الأسبوع","pages":[11,12],"keywords":["6-9","months","شهور"],"oos":false}
+{"id":"v07","lang":"ar-eg","q":"عندهم كام فيديو على اليوتيوب؟","expect":"108 فيديو","pages":[3,14],"keywords":["108"],"oos":false}
+{"id":"v08","lang":"ar-eg","q":"الأكاديمية بتقدم الكورسات بأي لغة؟","expect":"عربي وإنجليزي","pages":[8,9,10],"keywords":["بالعربي","arabic","english"],"oos":false}
+{"id":"v09","lang":"ar-eg","q":"أقدر أدفع إزاي؟","expect":"InstaPay أو Vodafone Cash (محفظة موبايل) بعد القبول","pages":[8,9],"keywords":["instapay","فودافون","vodafone"],"oos":false}
+{"id":"v10","lang":"ar-eg","q":"مين مسؤول عن المحتوى في الفريق؟","expect":"زكريا أحمد - AI Content Lead","pages":[5],"keywords":["zakaria","زكريا"],"oos":false}
+{"id":"v11","lang":"ar-eg","q":"مين كسب ماتش الأهلي امبارح؟","expect":"معرفش","pages":[],"keywords":[],"oos":true}
+{"id":"v12","lang":"ar-eg","q":"بكام اشتراك نيتفليكس في مصر؟","expect":"معرفش","pages":[],"keywords":[],"oos":true}
+{"id":"v13","lang":"ar-eg","q":"ازاي أطلع إقامة في كندا؟","expect":"معرفش","pages":[],"keywords":[],"oos":true}
+{"id":"v14","lang":"ar-eg","q":"ايه أحسن لابتوب أشتريه للـmachine learning؟","expect":"معرفش","pages":[],"keywords":[],"oos":true}

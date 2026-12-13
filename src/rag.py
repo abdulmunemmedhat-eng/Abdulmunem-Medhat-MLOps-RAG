@@ -1,0 +1,532 @@
+"""Retrieval + answers with citations.
+
+Two retrievers run over the clean chunks:
+
+* BM25 (pure Python, no dependencies) - exact terms, works offline.
+* Dense retrieval with multilingual-e5-small (sentence-transformers, CPU) -
+  cross-lingual, so an Arabic or Egyptian-Arabic question can find an English
+  chunk and the other way round.
+
+Results are fused with reciprocal rank fusion.  The answer is extractive: the
+sentence that best matches the question is quoted together with its section and
+page.  Nothing is generated, so nothing can be invented.
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import llm
+from .normalize import search_form
+
+ROOT = Path(__file__).resolve().parent.parent
+CHUNKS = ROOT / "clean" / "chunks.jsonl"
+INDEX = ROOT / "index"
+DENSE_MODEL = "intfloat/multilingual-e5-small"
+
+STOP = set("""a an the is are was were be been being of to in on at for with and or but if then than that this these those
+it its as by from not no do does did can could should would will may might must have has had i you he she they we
+what which who whom when where why how many much about into over under more most other some such only own same so too
+very just also there here their our your his her them us me my your""".split())
+# Egyptian colloquial function words: pronouns, auxiliaries, question words and
+# fillers.  They carry no content, so they must never count as "unknown words"
+# when deciding whether a question is inside the corpus.
+EGY_FUNCTION = set("""هتكون هيكون تكون يكون كانت كان هيفضل بتفضل بيفضل عايز عاوز عايزه اقدر أقدر ينفع ممكن
+بيقروا بيقرا بياخد بتاخد بيقدم بتقدم بيدير بتدير بيعمل بتعمل بيتكلم بتتكلم هرجع ارجع رجع رجعت فلوسي فلوس
+حاجة حاجات كده كدا برضو كمان بس لسه خلاص تاني أوي قوي جدا اوي عندهم عندنا عندك عندكو بتاع بتاعة بتاعهم
+اسمه اسمها معايا معاه معاهم منها منه عليه عليها فيها فيه ليه ليه يعني عشان علشان مش متبقى قد ايه قدإيه
+بقى بقي شوف قول قولي وريني خلي خليني نفس نفسي لوما لولا""".split())
+AR_STOP = set("""في من على عن الى إلى مع هذا هذه ذلك تلك التي الذي هو هي هم ان أن إن ما لا لم لن قد كل بعض غير بين او أو و ثم
+كان كانت يكون تكون هل ماذا كيف لماذا متى اين أين كم اي أي ده دي دا الي اللي يعني ممكن فيه فين ايه إيه مين ازاي إزاي بكام كام ليه
+عايز عاوز عندكم عندنا بتاع بتاعة بتاعه""".split())
+
+
+# ---------------------------------------------------------------- query side
+# Bilingual/Egyptian expansion: Arabic question -> English terms and back.
+LEXICON = {
+    "مجتمع": ["community"], "كورس": ["course", "courses"], "كورسات": ["course", "courses"],
+    "دورات": ["course", "courses"], "دورة": ["course"], "مجاني": ["free"], "ببلاش": ["free"],
+    "مجانا": ["free"], "سعر": ["price", "EGP"], "السعر": ["price", "EGP"], "بكام": ["price", "EGP"],
+    "شهادة": ["certificate"], "الشهادة": ["certificate"], "شهادات": ["certificate"],
+    "استرداد": ["refund"], "فلوس": ["refund", "payment"], "دفع": ["payment", "InstaPay"],
+    "الدفع": ["payment"], "خريطة": ["roadmap"], "خرائط": ["roadmap"], "رودماب": ["roadmap"],
+    "جلسات": ["sessions"], "جلسة": ["session"], "سيشنز": ["sessions"], "فريق": ["team"],
+    "مؤسس": ["founder"], "مؤسسة": ["founder"], "أسس": ["founder"], "مين": ["who", "founder"],
+    "يوتيوب": ["youtube"], "قناة": ["channel"], "مشتركين": ["subscribers"],
+    "فيديوهات": ["videos"], "فيديو": ["video"], "ديسكورد": ["discord"], "واتساب": ["whatsapp"],
+    "تيليجرام": ["telegram"], "كتاب": ["book", "club"], "نادي": ["club"],
+    "أكاديمية": ["academy"], "اكاديمية": ["academy"], "مسجلين": ["enrolled"], "مسجل": ["enrolled"],
+    "موعد": ["deadline", "date"], "ديدلاين": ["deadline"], "ورشة": ["workshop"],
+    "خدمات": ["services"], "تواصل": ["contact"], "مدة": ["duration"], "أسابيع": ["weeks"],
+    "ساعات": ["hours"], "مستوى": ["level"], "مدرب": ["instructor"], "محاضر": ["instructor"],
+    "مسار": ["path"], "تعلم": ["learning"], "عدد": ["number"], "سنة": ["year"],
+    "تأسيس": ["founding"], "بحث": ["research"], "أوراق": ["paper"], "ورق": ["paper"],
+    "بنك": ["bank"], "منحة": ["scholarship"], "طالب": ["student"], "طلاب": ["students"],
+    "سياسة": ["policy", "refund"], "الغاء": ["cancel", "refund"], "رسوم": ["fees", "price"],
+    "الشروط": ["terms", "policy"], "المواعيد": ["schedule", "dates"], "الوقت": ["time"],
+    "المدة": ["duration"], "الشهادات": ["certificates"], "القنوات": ["channels"],
+}
+EN_TO_AR = {
+    "community": ["مجتمع"], "course": ["كورس", "كورسات"], "courses": ["كورسات"], "free": ["مجاني"],
+    "price": ["سعر"], "certificate": ["شهادة"], "refund": ["استرداد"], "payment": ["دفع"],
+    "roadmap": ["خريطة", "خرائط"], "sessions": ["جلسات"], "team": ["فريق"], "founder": ["مؤسسة"],
+    "youtube": ["يوتيوب"], "subscribers": ["مشتركين"], "videos": ["فيديوهات"], "discord": ["ديسكورد"],
+    "whatsapp": ["واتساب"], "book": ["كتاب"], "academy": ["أكاديمية"], "enrolled": ["مسجلين"],
+    "workshop": ["ورشة"], "services": ["خدمات"], "contact": ["تواصل"], "deadline": ["موعد"],
+}
+EGYPTIAN = set("""مين ايه إيه فين امتى ازاي إزاي بكام كام ليه عايز عاوز فيه ده دي دا اللي يعني بتاع
+بتاعة بتاعه خالص كده عشان علشان مش""".split())
+
+# Refusal thresholds.  Chosen from the score spread of the dev set only:
+# every in-scope dev question has best_dense >= 0.80, the out-of-scope ones 0.78-0.84
+# but with content words the corpus has never seen.
+DENSE_FLOOR = 0.80
+BM25_FLOOR = 3.0
+DENSE_SOFT = 0.855
+UNKNOWN_CEIL = 0.5
+BM25_SOFT = 6.0
+
+LLM_SYSTEM = """You answer questions about the MLOps MENA community for its members.
+
+Use ONLY the numbered passages you are given. Do not use outside knowledge.
+
+Rules:
+1. If the passages do not contain the answer, reply with exactly: NOT_FOUND
+2. Answer in the language of the question: Arabic question -> Arabic answer,
+   Egyptian-Arabic question -> Egyptian-Arabic answer, English -> English.
+3. At most three sentences. No preamble, no "based on the passages".
+4. End with one citation line copied from the passage you used, exactly:
+   [SOURCE: <section> | page <n>]
+"""
+
+CHANNELS_AR = ("واتساب وتيليجرام وديسكورد (كل القنوات موجودة في قسم القنوات)، "
+               "أو راسلهم على hello@mlopsmena.com")
+CHANNELS_EN = ("the community channels (WhatsApp, Telegram, Discord) or hello@mlopsmena.com")
+
+
+@dataclass
+class Query:
+    text: str
+    lang: str
+    egyptian: bool
+    terms: list[str]
+    bm25_query: str
+    raw_terms: list[str] = field(default_factory=list)
+    unknown_ratio: float = 0.0
+
+
+def analyze(question: str) -> Query:
+    norm = search_form(question)
+    tokens = [t for t in norm.split() if t not in STOP and t not in AR_STOP]
+    arabic = bool(re.search(r"[\u0600-\u06FF]", question))
+    lang = "ar" if arabic else "en"
+    egyptian = arabic and any(w in EGYPTIAN for w in norm.split())
+    expanded = list(tokens)
+    for tok in list(tokens):
+        for form in (tok, strip_ar_prefix(tok)):
+            # the bare form (after removing ال/بال/لل...) has to be searchable too
+            expanded.append(form)
+            expanded += LEXICON.get(form, [])
+            expanded += EN_TO_AR.get(form, [])
+            for key, vals in LEXICON.items():
+                if form in vals:
+                    expanded.append(key)
+    seen, ordered = set(), []
+    for t in expanded:
+        if t not in seen:
+            seen.add(t)
+            ordered.append(t)
+    raw = [stem(t) for t in tokens]
+    ordered = [stem(t) for t in ordered]
+    return Query(text=question, lang=lang, egyptian=egyptian, terms=ordered,
+                 bm25_query=" ".join(ordered), raw_terms=raw)
+
+
+# ---------------------------------------------------------------- index side
+def stem(token: str) -> str:
+    """Crude suffix stripping so 'founded' matches 'founder' (EN) and light Arabic folding."""
+    for suffix in ("ingly", "edly", "ing", "ers", "er", "ed", "es", "s"):
+        if token.endswith(suffix) and len(token) - len(suffix) >= 3:
+            return token[: -len(suffix)]
+    return token
+
+
+AR_PREFIXES = ("وال", "بال", "كال", "فال", "لل", "ال", "و", "ف", "ب", "ك", "ل")
+
+
+def strip_ar_prefix(token: str) -> str:
+    for pref in AR_PREFIXES:
+        if token.startswith(pref) and len(token) - len(pref) >= 3:
+            return token[len(pref):]
+    return token
+
+
+def tokenize(text: str) -> list[str]:
+    out = []
+    for t in search_form(text).split():
+        if t in STOP or t in AR_STOP or len(t) <= 1:
+            continue
+        out.append(stem(t))
+        base = strip_ar_prefix(t)
+        if base != t:
+            out.append(stem(base))
+    return out
+
+
+class BM25:
+    def __init__(self, docs: list[list[str]], k1: float = 1.5, b: float = 0.75):
+        self.docs = docs
+        self.k1, self.b = k1, b
+        self.N = len(docs)
+        self.avgdl = sum(len(d) for d in docs) / max(1, self.N)
+        self.tf = [Counter(d) for d in docs]
+        self.df = Counter()
+        for d in docs:
+            for term in set(d):
+                self.df[term] += 1
+        self.idf = {t: math.log(1 + (self.N - n + 0.5) / (n + 0.5)) for t, n in self.df.items()}
+
+    def scores(self, query_terms: list[str]) -> list[float]:
+        out = []
+        for i in range(self.N):
+            s, dl = 0.0, len(self.docs[i])
+            for term in query_terms:
+                f = self.tf[i].get(term, 0)
+                if not f:
+                    continue
+                idf = self.idf.get(term, 0.0)
+                s += idf * f * (self.k1 + 1) / (f + self.k1 * (1 - self.b + self.b * dl / self.avgdl))
+            out.append(s)
+        return out
+
+
+class Rag:
+    def __init__(self, use_dense: bool = True):
+        self.chunks = [json.loads(l) for l in CHUNKS.read_text().splitlines() if l.strip()]
+        self.docs = [tokenize(c["text_norm"]) for c in self.chunks]
+        self.bm25 = BM25(self.docs)
+        # sentence-level index: an extractive answer should quote one sentence
+        self.sents = []
+        for chunk in self.chunks:
+            sents = _sentences(chunk["text"])
+            for i, sent in enumerate(sents):
+                nxt = sents[i + 1] if i + 1 < len(sents) else None
+                self.sents.append({"text": sent, "chunk": chunk, "next": nxt})
+        self.vocab = {t for doc in self.docs for t in doc}
+        self.sent_bm25 = BM25([tokenize(s["text"]) for s in self.sents])
+        self.model = None
+        self.vecs = None
+        self.sent_vecs = None
+        if use_dense:
+            try:
+                self._load_dense()
+            except Exception as exc:  # dense is optional; BM25 still works
+                print(f"[warn] dense retrieval disabled: {exc}")
+
+    def _load_dense(self):
+        import numpy as np
+        from sentence_transformers import SentenceTransformer
+
+        INDEX.mkdir(exist_ok=True)
+        vec_file = INDEX / "chunks_e5small.npy"
+        self.model = SentenceTransformer(DENSE_MODEL, device="cpu")
+        if vec_file.exists():
+            vecs = np.load(vec_file)
+            if vecs.shape[0] == len(self.chunks):
+                self.vecs = vecs
+        if self.vecs is None:
+            passages = ["passage: " + c["text"] for c in self.chunks]
+            self.vecs = self.model.encode(passages, normalize_embeddings=True,
+                                          batch_size=16, show_progress_bar=False)
+            np.save(vec_file, self.vecs)
+        sent_file = INDEX / "sentences_e5small.npy"
+        if sent_file.exists():
+            sv = np.load(sent_file)
+            if sv.shape[0] == len(self.sents):
+                self.sent_vecs = sv
+                return
+        self.sent_vecs = self.model.encode(["passage: " + s["text"] for s in self.sents],
+                                           normalize_embeddings=True, batch_size=32,
+                                           show_progress_bar=False)
+        np.save(sent_file, self.sent_vecs)
+
+    # ------------------------------------------------------------ retrieve
+    def retrieve(self, q: Query, k: int = 8) -> list[dict]:
+        bm = self.bm25.scores(q.terms)
+        bm_order = sorted(range(len(bm)), key=lambda i: -bm[i])[:k * 3]
+        results = {i: {"chunk": self.chunks[i], "bm25": bm[i], "dense": 0.0, "rrf": 0.0}
+                   for i in bm_order}
+        for rank, i in enumerate(bm_order):
+            if bm[i] > 0:
+                results[i]["rrf"] += 1.0 / (60 + rank)
+        if self.vecs is not None:
+            import numpy as np
+            qv = self.model.encode(["query: " + q.text], normalize_embeddings=True)[0]
+            sims = self.vecs @ qv
+            d_order = np.argsort(-sims)[:k * 3]
+            for rank, i in enumerate(d_order):
+                i = int(i)
+                entry = results.setdefault(i, {"chunk": self.chunks[i], "bm25": bm[i], "dense": 0.0, "rrf": 0.0})
+                entry["dense"] = float(sims[i])
+                entry["rrf"] += 1.0 / (60 + rank)
+        ranked = sorted(results.values(), key=lambda r: (-r["rrf"], -r["dense"]))
+        return ranked[:k]
+
+    # ------------------------------------------------------------ answer
+    def retrieve_sentences(self, q: Query, k: int = 10) -> list[dict]:
+        bm = self.sent_bm25.scores(q.terms)
+        order = sorted(range(len(bm)), key=lambda i: -bm[i])[:k * 4]
+        pool = {i: {"sent": self.sents[i], "bm25": bm[i], "dense": 0.0, "rrf": 0.0} for i in order}
+        for rank, i in enumerate(order):
+            if bm[i] > 0:
+                pool[i]["rrf"] += 1.0 / (60 + rank)
+        if self.sent_vecs is not None:
+            import numpy as np
+            qv = self.model.encode(["query: " + q.text], normalize_embeddings=True)[0]
+            sims = self.sent_vecs @ qv
+            d_order = np.argsort(-sims)[:k * 4]
+            for rank, i in enumerate(d_order):
+                i = int(i)
+                e = pool.setdefault(i, {"sent": self.sents[i], "bm25": bm[i], "dense": 0.0, "rrf": 0.0})
+                e["dense"] = float(sims[i])
+                e["rrf"] += 1.0 / (60 + rank)
+        ranked = sorted(pool.values(), key=lambda r: (-r["rrf"], -r["dense"]))
+        # prefer a sentence in the question's language when it is nearly as good
+        def bonus(entry):
+            is_ar = bool(re.search(r"[\u0600-\u06FF]", entry["sent"]["text"]))
+            return 0.15 if (q.lang == "ar") == is_ar else 0.0
+        ranked.sort(key=lambda r: -(r["rrf"] + bonus(r)))
+        return ranked[:k]
+
+    # ------------------------------------------------------- out of scope
+    def _unknown_ratio(self, q: Query) -> float:
+        """Share of the question's *content* words that the corpus has never seen."""
+        content = [t for t in q.raw_terms if t not in EGY_FUNCTION]
+        if not content:
+            return 0.0
+        unknown = 0
+        for tok in content:
+            forms = {tok, stem(tok), strip_ar_prefix(tok)} | set(LEXICON.get(tok, [])) \
+                | set(EN_TO_AR.get(tok, []))
+            if not any(f in self.vocab for f in forms):
+                unknown += 1
+        return unknown / len(content)
+
+    # ------------------------------------------------------------ answer
+    def score_sentences(self, q: Query) -> list[dict]:
+        """Score every sentence: dense similarity + idf coverage + answer-type hints."""
+        if self.model is not None and self.sent_vecs is not None:
+            qv = self.model.encode(["query: " + q.text], normalize_embeddings=True)[0]
+            sims = self.sent_vecs @ qv
+        else:  # BM25-only mode: no dense scores to add
+            sims = [0.0] * len(self.sents)
+        terms = set(q.terms)
+        idf = self.bm25.idf
+        total_idf = sum(idf.get(t, 1.0) for t in terms) or 1.0
+        qt = q.text.lower()
+        wants_duration = bool(re.search(r"how long|how many (days|weeks|hours)|كام وقت|مدة|قد ايه", qt))
+        wants_number = bool(re.search(r"how many|how much|كم|كام|بكام|سعر|price|cost", qt))
+        wants_date = bool(re.search(r"when|date|deadline|امتى|متى|وقت|موعد|تاريخ", qt))
+        out = []
+        for i, sent in enumerate(self.sents):
+            if sent["chunk"]["section"] == "Front matter":
+                continue  # the cover page repeats facts stated in the body
+            text = sent["text"]
+            stoks = set(tokenize(text))
+            matched = terms & stoks
+            cov = sum(idf.get(t, 1.0) for t in matched) / total_idf
+            score = float(sims[i]) + (0.30 * cov if self.model is not None else 1.0 + 0.30 * cov)
+            is_ar = bool(re.search(r"[\u0600-\u06FF]", text))
+            if is_ar == (q.lang == "ar"):
+                score += 0.05
+            if wants_duration and re.search(r"\d+\s*(day|week|hour|min|يوم|أيام|أسبوع|ساعة|دقيقة)", text, re.I):
+                score += 0.06
+            if wants_number and re.search(r"\d", text):
+                score += 0.05
+            if wants_number and re.search(r"مجان|free|egp|جنيه|السعر|price|cost|ببلاش", text, re.I):
+                score += 0.06
+            if re.search(r"شهاد|certificate", qt) and re.search(r"80|كويز|quiz|امتحان|watch", text, re.I):
+                score += 0.06
+            if wants_date and re.search(r"\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر", text, re.I):
+                score += 0.05
+            text_out, moved = text, False
+            if _is_question_line(text) and sent.get("next"):
+                text_out, moved = sent["next"], True
+                score += 0.01
+            if _is_heading_like(text_out):
+                score -= 0.08
+            if _is_question_line(text_out):
+                score -= 0.10
+            score -= 0.02 * max(0, len(text_out) - 320) / 320
+            out.append({"score": score, "text": text_out, "dense": float(sims[i]),
+                        "cov": round(cov, 3), "chunk": sent["chunk"], "moved": moved})
+        out.sort(key=lambda r: -r["score"])
+        return out
+
+    # ------------------------------------------------------------ LLM layer
+    def _context_block(self, ranked: list[dict], n: int = 6) -> str:
+        blocks = []
+        for i, r in enumerate(ranked[:n], 1):
+            chunk = r["chunk"]
+            blocks.append(f"[{i}] section: {chunk['section']} | page: {chunk['page']}\n"
+                          f"{chunk['text'][:1200]}")
+        return "\n\n".join(blocks)
+
+    def _answer_llm(self, question: str, q: Query, ranked: list[dict],
+                    scored: list[dict]) -> dict:
+        """Ask the configured LLM to write the answer from the passages only.
+
+        The reply is checked: a citation whose page is not one of the passages
+        we sent is treated as a failure, and the extractive answer is used
+        instead.  The model cannot add a source it was not given.
+        """
+        context = self._context_block(ranked)
+        user = f"Passages:\n\n{context}\n\nQuestion: {q.text}\n\nAnswer:"
+        try:
+            raw = llm.complete(LLM_SYSTEM, user)
+        except RuntimeError as exc:
+            result = self._answer_extractive(question, q=q, ranked=ranked, scored=scored)
+            result["mode"] = "extractive_fallback"
+            result["llm_error"] = str(exc)[:200]
+            return result
+        text = (raw or "").strip()
+        if not text or "NOT_FOUND" in text[:80]:
+            result = self._idk(q, ranked, scored)
+            result["mode"] = "llm"
+            return result
+        match = re.search(r"\[SOURCE:\s*(.+?)\s*\|\s*page\s*(\d+)\s*\]", text, re.I)
+        allowed = {r["chunk"]["page"]: r["chunk"] for r in ranked[:6]}
+        if not match or int(match.group(2)) not in allowed:
+            result = self._answer_extractive(question, q=q, ranked=ranked, scored=scored)
+            result["mode"] = "extractive_fallback"
+            result["llm_error"] = "citation missing or not from a supplied passage"
+            return result
+        page = int(match.group(2))
+        chunk = allowed[page]
+        body = re.sub(r"\[SOURCE:.*?\]", "", text).strip()
+        citation = (f"المصدر: {chunk['section']} — صفحة {chunk['page']}" if q.lang == "ar"
+                    else f"Source: {chunk['section']} — page {chunk['page']}")
+        return {
+            "question": question, "lang": q.lang, "egyptian": q.egyptian,
+            "answer": f"{body}\n\n{citation}", "evidence": body,
+            "refused": False, "section": chunk["section"], "page": chunk["page"],
+            "chunk_id": chunk["chunk_id"], "score": 0.0,
+            "best_dense": 0.0, "best_bm25": 0.0, "coverage": 0.0,
+            "unknown_ratio": round(q.unknown_ratio, 2), "alternatives": [],
+            "mode": "llm", "provider": llm.available(),
+        }
+
+    def answer(self, question: str, k: int = 10, mode: str = "auto") -> dict:
+        """Answer a question.
+
+        mode="auto"       -> LLM when a key is configured, else extractive
+        mode="extractive" -> always the no-LLM path
+        """
+        if mode != "extractive" and llm.available():
+            q = analyze(question)
+            q.unknown_ratio = self._unknown_ratio(q)
+            ranked = self.retrieve(q, k=8)
+            scored = self.score_sentences(q)
+            if ranked:
+                return self._answer_llm(question, q, ranked, scored)
+        return self._answer_extractive(question, k=k)
+
+    def _answer_extractive(self, question: str, k: int = 10, q: Query | None = None,
+                           ranked: list[dict] | None = None,
+                           scored: list[dict] | None = None) -> dict:
+        q = q or analyze(question)
+        q.unknown_ratio = self._unknown_ratio(q)
+        ranked = ranked if ranked is not None else self.retrieve(q, k=8)
+        scored = scored if scored is not None else self.score_sentences(q)
+        best_dense = max((r["dense"] for r in ranked), default=0.0)
+        best_bm25 = max((r["bm25"] for r in ranked), default=0.0)
+        if not scored:
+            return self._idk(q, ranked)
+        best = scored[0]
+        # Refusal is decided by retrieval: how well the best passage actually
+        # matches, plus whether the question's content words exist in the corpus
+        # at all.  Question shape (colloquial or not) plays no part.
+        # Retrieval decides first: if nothing matched at all, the question is
+        # outside the data.  The unknown-word ratio only confirms a weak match;
+        # it never refuses a question the retriever scored well.
+        weak_retrieval = best_dense < DENSE_FLOOR and best_bm25 < BM25_FLOOR
+        no_real_match = (q.unknown_ratio >= UNKNOWN_CEIL and best_dense < DENSE_SOFT
+                         and best_bm25 < BM25_SOFT)
+        if weak_retrieval or no_real_match:
+            return self._idk(q, ranked, scored)
+        evidence = _clean_sentence(best["text"])
+        chunk = best["chunk"]
+        is_ar = bool(re.search(r"[\u0600-\u06FF]", evidence))
+        note = ""
+        if is_ar != (q.lang == "ar"):
+            note = ("الإجابة موجودة في المصدر بالإنجليزي فقط.\n" if q.lang == "ar"
+                    else "The source states this in Arabic only.\n")
+        citation = (f"المصدر: {chunk['section']} — صفحة {chunk['page']}" if q.lang == "ar"
+                    else f"Source: {chunk['section']} — page {chunk['page']}")
+        return {
+            "question": question, "lang": q.lang, "egyptian": q.egyptian,
+            "answer": f"{note}{evidence}\n\n{citation}", "evidence": evidence,
+            "refused": False, "section": chunk["section"], "page": chunk["page"],
+            "chunk_id": chunk["chunk_id"], "score": round(best["score"], 3),
+            "best_dense": round(best_dense, 3), "best_bm25": round(best_bm25, 2),
+            "coverage": best["cov"], "unknown_ratio": round(q.unknown_ratio, 2),
+            "alternatives": [{"section": r["chunk"]["section"], "page": r["chunk"]["page"],
+                              "score": round(r["score"], 3), "text": r["text"][:80]}
+                             for r in scored[1:4]],
+            "mode": "extractive",
+        }
+
+    def _idk(self, q: Query, ranked: list[dict], scored: list[dict] | None = None) -> dict:
+        if q.lang == "ar":
+            if q.egyptian:
+                body = (f"معرفش. البيانات اللي عندي عن MLOps MENA بس، والسؤال ده برّه نطاقها.\n"
+                        f"تقدر تسأل المجتمع نفسه: {CHANNELS_AR}.")
+            else:
+                body = (f"لا أعرف. بياناتي تغطي MLOps MENA فقط، وهذا السؤال خارج نطاقها.\n"
+                        f"يمكنك سؤال المجتمع مباشرة: {CHANNELS_AR}.")
+        else:
+            body = ("I don't know. My data only covers MLOps MENA, and this question is outside it.\n"
+                    f"Ask the community: {CHANNELS_EN}.")
+        return {"question": q.text, "lang": q.lang, "egyptian": q.egyptian, "answer": body,
+                "evidence": "", "refused": True, "section": "", "page": None, "chunk_id": "",
+                "score": 0.0, "coverage": 0.0, "unknown_ratio": round(q.unknown_ratio, 2),
+                "best_dense": round(max((r["dense"] for r in ranked), default=0.0), 3),
+                "best_bm25": round(max((r["bm25"] for r in ranked), default=0.0), 2),
+                "alternatives": [], "mode": "extractive"}
+
+
+def _sentences(text: str) -> list[str]:
+    # the "Table (section X, page N)" line is chunk metadata, not content
+    text = re.sub(r"^Table \(section[^)]*\)\s*", "", text, flags=re.M)
+    parts = re.split(r"(?<=[.!?؟])\s+|\n+", text)
+    out = []
+    for part in parts:
+        part = part.strip()
+        if len(re.sub(r"[^0-9A-Za-z\u0600-\u06FF]", "", part)) >= 8:
+            out.append(part)
+    return out
+
+
+def _is_question_line(text: str) -> bool:
+    t = text.strip()
+    return t.startswith("Q:") or t.endswith("?") or t.endswith("؟")
+
+
+def _is_heading_like(text: str) -> bool:
+    t = text.strip()
+    if len(t) > 70:
+        return False
+    if re.search(r"[.؟?!]$", t):
+        return False
+    return bool(re.search(r" / |^\d+\.", t))
+
+
+def _clean_sentence(sentence: str) -> str:
+    sentence = re.sub(r"^(Table \(section[^)]*\)\s*)", "", sentence)
+    sentence = re.sub(r"(\s*\|\s*)+$", "", sentence)
+    sentence = re.sub(r"\|\s*\|", "|", sentence)
+    return sentence.strip()

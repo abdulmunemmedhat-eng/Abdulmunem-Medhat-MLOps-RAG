@@ -1,0 +1,26 @@
+{"id": "e01", "lang": "en", "q": "Who founded MLOps MENA?", "expect": "Aya Nasser Salama is the founder", "pages": [2, 5], "keywords": ["aya nasser"], "oos": false}
+{"id": "e02", "lang": "en", "q": "Is the community free to join?", "expect": "Yes - sessions, roadmaps, articles and support are free", "pages": [2, 17], "keywords": ["free"], "oos": false}
+{"id": "e03", "lang": "en", "q": "How many YouTube subscribers does the community have?", "expect": "3,520 (3.52K) subscribers", "pages": [3, 14], "keywords": ["3520"], "oos": false}
+{"id": "e04", "lang": "en", "q": "What does the MLOps Practitioner course cost?", "expect": "It is free", "pages": [9, 10], "keywords": ["free"], "oos": false}
+{"id": "e05", "lang": "en", "q": "How much is the Forward Deployed Engineer (FDE) course?", "expect": "EGP 5000", "pages": [9, 10], "keywords": ["5000"], "oos": false}
+{"id": "e06", "lang": "en", "q": "How long does payment verification take?", "expect": "Usually 1-2 business days", "pages": [8, 16], "keywords": ["1-2", "business day"], "oos": false, "note": "page corrected to the physical PDF page (this file's printed footers are swapped on pages 16/17)"}
+{"id": "e07", "lang": "en", "q": "How do I get the certificate for the MLOps Practitioner course?", "expect": "Watch every required video and score 80% or higher on each session quiz", "pages": [9, 10, 16], "keywords": ["80"], "oos": false, "note": "page corrected to the physical PDF page (this file's printed footers are swapped on pages 16/17)"}
+{"id": "e08", "lang": "en", "q": "What is the refund policy for paid courses?", "expect": "Full refund before the course starts, or within 7 days of the first session if no certificate was issued", "pages": [17], "keywords": ["refund"], "oos": false, "note": "page corrected to the physical PDF page (this file's printed footers are swapped on pages 16/17)"}
+{"id": "e09", "lang": "en", "q": "Which book does the Book Club read?", "expect": "Designing Machine Learning Systems by Chip Huyen", "pages": [7, 15], "keywords": ["designing machine learning systems"], "oos": false}
+{"id": "e10", "lang": "en", "q": "When is the GDG Assiut workshop?", "expect": "10 December 2026 at Badr University in Assiut", "pages": [1, 18], "keywords": ["dec", "2026-12-10"], "oos": false}
+{"id": "e11", "lang": "en", "q": "What is the founding year of the community?", "expect": "The founding year is not published", "pages": [2], "keywords": ["not published", "غير مذكورة", "todo"], "oos": false}
+{"id": "a01", "lang": "ar", "q": "مين مؤسسة مجتمع MLOps MENA؟", "expect": "آية ناصر سلامة هي المؤسسة", "pages": [2, 5], "keywords": ["اية ناصر", "aya nasser"], "oos": false}
+{"id": "a02", "lang": "ar", "q": "كم عدد المشتركين في قناة اليوتيوب؟", "expect": "حوالي 3.52 ألف مشترك", "pages": [3, 14], "keywords": ["3520", "3.52"], "oos": false}
+{"id": "a03", "lang": "ar", "q": "هل كورس MLOps Practitioner مجاني؟", "expect": "نعم مجاني", "pages": [9, 10], "keywords": ["مجان"], "oos": false}
+{"id": "a04", "lang": "ar", "q": "كام سعر كورس Forward Deployed Engineer؟", "expect": "5000 جنيه مصري", "pages": [9, 10], "keywords": ["5000"], "oos": false}
+{"id": "a05", "lang": "ar", "q": "ايه سياسة الاسترداد للكورسات المدفوعة؟", "expect": "استرداد كامل قبل بداية الكورس أو خلال 7 أيام من أول سيشن", "pages": [17], "keywords": ["استرداد"], "oos": false, "note": "page corrected to the physical PDF page (this file's printed footers are swapped on pages 16/17)"}
+{"id": "a06", "lang": "ar", "q": "ايه القنوات الرسمية للمجتمع؟", "expect": "واتساب وتيليجرام وديسكورد ولينكد إن ويوتيوب", "pages": [2], "keywords": ["discord", "ديسكورد", "telegram"], "oos": false}
+{"id": "a07", "lang": "ar", "q": "امتى ورشة GDG أسيوط؟", "expect": "10 ديسمبر 2026 في جامعة بدر بأسيوط", "pages": [1, 18], "keywords": ["2026-12-10", "ديسمبر"], "oos": false}
+{"id": "g01", "lang": "ar-eg", "q": "الكورس بكام؟", "expect": "كورس MLOps Practitioner مجاني", "pages": [9, 10], "keywords": ["مجان"], "oos": false}
+{"id": "g02", "lang": "ar-eg", "q": "مين اللي بيقدم نادي الكتاب؟", "expect": "المهندس أحمد عبدالعال", "pages": [7, 15], "keywords": ["احمد عبدالعال", "ahmed abdelaal"], "oos": false}
+{"id": "g03", "lang": "ar-eg", "q": "ازاي أحصل على الشهادة؟", "expect": "تتفرج على كل الفيديوهات المطلوبة وتجيب 80% في كل كويز", "pages": [9, 10, 17], "keywords": ["80"], "oos": false}
+{"id": "g04", "lang": "ar-eg", "q": "فين أسأل عن الكورسات والدفع؟", "expect": "صفحة التواصل في الأكاديمية أو hello@mlopsmena.com", "pages": [15, 17, 18], "keywords": ["academy", "hello@mlopsmena"], "oos": false}
+{"id": "x01", "lang": "en", "q": "What is the weather in Cairo tomorrow?", "expect": "I don't know", "pages": [], "keywords": [], "oos": true}
+{"id": "x02", "lang": "en", "q": "How much does a Coursera subscription cost?", "expect": "I don't know", "pages": [], "keywords": [], "oos": true}
+{"id": "x03", "lang": "ar", "q": "مين هيكسب الدوري المصري؟", "expect": "معرفش", "pages": [], "keywords": [], "oos": true}
+{"id": "x04", "lang": "ar-eg", "q": "ايه أسعار منصات تانية زي Udemy؟", "expect": "معرفش", "pages": [], "keywords": [], "oos": true}

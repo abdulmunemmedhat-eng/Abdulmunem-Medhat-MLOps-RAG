@@ -1,0 +1,112 @@
+[
+ {
+  "mode": "extractive",
+  "kind": "eg",
+  "question": "مين اللي بيقدم نادي الكتاب؟",
+  "answer": "قبل وأثناء وبعد القراءة | 10/11/2026\n\nالمصدر: Book Club — صفحة 15",
+  "section": "Book Club",
+  "page": 15,
+  "refused": false,
+  "citation_ok": "yes (100%)",
+  "run_mode": "extractive"
+ },
+ {
+  "mode": "extractive",
+  "kind": "eg",
+  "question": "الورشة هتكون فين؟",
+  "answer": "ورشة أسيوط يوم 10 ديسمبر فى جامعة بدر بأسيوط.\n\nالمصدر: 14. Upcoming — صفحة 18",
+  "section": "14. Upcoming",
+  "page": 18,
+  "refused": false,
+  "citation_ok": "yes (100%)",
+  "run_mode": "extractive"
+ },
+ {
+  "mode": "extractive",
+  "kind": "eg",
+  "question": "أقدر أدفع إزاي؟",
+  "answer": ")2 بعد القبول ادفع ب InstaPay أو Vodafone Cash ((محفظة موبايل)) وارفع إثبات الدفع.\n\nالمصدر: 5. MLOps MENA Academy - academy.mlopsmena.com — صفحة 8",
+  "section": "5. MLOps MENA Academy - academy.mlopsmena.com",
+  "page": 8,
+  "refused": false,
+  "citation_ok": "yes (100%)",
+  "run_mode": "extractive"
+ },
+ {
+  "mode": "extractive",
+  "kind": "ar",
+  "question": "كم عدد المشتركين في قناة اليوتيوب؟",
+  "answer": "المشتركين حوالى 35 ألف, وعدد الفيديوهات.108 OLD homepage block (still live): \"YouTube views 4000+ · subscribers 1000\".\n\nالمصدر: 9. YouTube channel - MLOps MENA Community — صفحة 14",
+  "section": "9. YouTube channel - MLOps MENA Community",
+  "page": 14,
+  "refused": false,
+  "citation_ok": "yes (100%)",
+  "run_mode": "extractive"
+ },
+ {
+  "mode": "extractive",
+  "kind": "oos",
+  "question": "بكام تذكرة القطار من القاهرة لأسيوط؟",
+  "answer": "- مساء بتوقيت القاهرة) GDG Assiut offline workshop by MLOps MENA: 10/12/2026 (also seen as 12-10-2026 and \"Dec 10th\") at Badr University in Assiut.\n\nالمصدر: 14. Upcoming — صفحة 18",
+  "section": "14. Upcoming",
+  "page": 18,
+  "refused": false,
+  "citation_ok": "yes (100%)",
+  "run_mode": "extractive"
+ },
+ {
+  "mode": "auto",
+  "kind": "eg",
+  "question": "مين اللي بيقدم نادي الكتاب؟",
+  "answer": "المقدم بتاع نادي الكتاب هو م. أحمد عبدالعال.\n\nالمصدر: Book Club — صفحة 15",
+  "section": "Book Club",
+  "page": 15,
+  "refused": false,
+  "citation_ok": "NO (33%)",
+  "run_mode": "llm"
+ },
+ {
+  "mode": "auto",
+  "kind": "eg",
+  "question": "الورشة هتكون فين؟",
+  "answer": "الورشة هتكون في جامعة بدر بأسيوط، يوم 10 ديسمبر 2026.\n\nالمصدر: 14. Upcoming — صفحة 18",
+  "section": "14. Upcoming",
+  "page": 18,
+  "refused": false,
+  "citation_ok": "NO (75%)",
+  "run_mode": "llm"
+ },
+ {
+  "mode": "auto",
+  "kind": "eg",
+  "question": "أقدر أدفع إزاي؟",
+  "answer": "بعد ما تقبل طلبك، تقدر تدفع بـ InstaPay أو Vodafone Cash (محفظة موبايل) وبعدين ترفع إثبات الدفع. الفريق بيراجع الدفع عادةً خلال 1-2 يوم عمل.\n\nالمصدر: 5. MLOps MENA Academy - academy.mlopsmena.com — صفحة 8",
+  "section": "5. MLOps MENA Academy - academy.mlopsmena.com",
+  "page": 8,
+  "refused": false,
+  "citation_ok": "NO (71%)",
+  "run_mode": "llm"
+ },
+ {
+  "mode": "auto",
+  "kind": "ar",
+  "question": "كم عدد المشتركين في قناة اليوتيوب؟",
+  "answer": "عدد المشتركين في قناة اليوتيوب حوالي 3520 مشترك.\n\nالمصدر: 2. Statistics - community size () (الأرقام) — صفحة 3",
+  "section": "2. Statistics - community size () (الأرقام)",
+  "page": 3,
+  "refused": false,
+  "citation_ok": "NO (14%)",
+  "run_mode": "llm"
+ },
+ {
+  "mode": "auto",
+  "kind": "oos",
+  "question": "بكام تذكرة القطار من القاهرة لأسيوط؟",
+  "answer": "معرفش. البيانات اللي عندي عن MLOps MENA بس، والسؤال ده برّه نطاقها.\nتقدر تسأل المجتمع نفسه: واتساب وتيليجرام وديسكورد (كل القنوات موجودة في قسم القنوات)، أو راسلهم على hello@mlopsmena.com.",
+  "section": "",
+  "page": null,
+  "refused": true,
+  "citation_ok": "n/a",
+  "run_mode": "llm"
+ }
+]

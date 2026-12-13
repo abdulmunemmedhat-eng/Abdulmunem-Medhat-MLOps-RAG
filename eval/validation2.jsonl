@@ -1,0 +1,14 @@
+{"id":"w01","lang":"ar-eg","q":"السيشنز اللايف بتتذاع فين؟","expect":"على Google Meet أو YouTube Live","pages":[8],"keywords":["google meet","youtube live"],"oos":false}
+{"id":"w02","lang":"ar-eg","q":"لو الأكاديمية لغت الكورس، بيحصل ايه؟","expect":"استرداد كامل للفلوس","pages":[17],"keywords":["استرداد","refund"],"oos":false}
+{"id":"w03","lang":"ar-eg","q":"الكونسلتيشن بيتلغي قبلها بكام ساعة؟","expect":"قبل 24 ساعة على الأقل","pages":[17],"keywords":["24"],"oos":false}
+{"id":"w04","lang":"ar-eg","q":"كام واحد مسجل في كورس MLOps Practitioner؟","expect":"54 مسجل","pages":[3,9,10],"keywords":["54"],"oos":false}
+{"id":"w05","lang":"ar-eg","q":"عندهم كام رودماب؟","expect":"8 رودماب","pages":[3,11,12],"keywords":["8"],"oos":false}
+{"id":"w06","lang":"ar-eg","q":"الفريق فيه كام ليد؟","expect":"ستة قادة (six leads)","pages":[5],"keywords":["six","ست"],"oos":false}
+{"id":"w07","lang":"ar-eg","q":"مين اللي بيعمل سيشنز المينتورشيب؟","expect":"مريم قطب","pages":[5],"keywords":["مريم","mariam"],"oos":false}
+{"id":"w08","lang":"ar-eg","q":"كورس الـFDE بياخد كام أسبوع؟","expect":"6 أسابيع، 5 ساعات في الأسبوع","pages":[9,10],"keywords":["6"],"oos":false}
+{"id":"w09","lang":"ar-eg","q":"فيه شهادة للكورس المجاني؟","expect":"أيوه، Certificate of Attendance","pages":[9,10],"keywords":["certificate of attendance","شهادة"],"oos":false}
+{"id":"w10","lang":"ar-eg","q":"إزاي أتواصل مع المجتمع لو عندي سؤال؟","expect":"hello@mlopsmena.com أو قنوات المجتمع","pages":[2,18],"keywords":["hello@mlopsmena"],"oos":false}
+{"id":"w11","lang":"ar-eg","q":"مين رئيس مصر الحالي؟","expect":"معرفش","pages":[],"keywords":[],"oos":true}
+{"id":"w12","lang":"ar-eg","q":"بكام تذكرة القطار من القاهرة لأسيوط؟","expect":"معرفش","pages":[],"keywords":[],"oos":true}
+{"id":"w13","lang":"ar-eg","q":"ايه أفضل كورس بايثون على يوتيوب؟","expect":"معرفش","pages":[],"keywords":[],"oos":true}
+{"id":"w14","lang":"ar-eg","q":"البنك المركزي رفع الفايدة كام؟","expect":"معرفش","pages":[],"keywords":[],"oos":true}

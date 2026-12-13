@@ -1,0 +1,20 @@
+# secrets and local config
+.env
+.env.*
+.vault/
+*.pem
+*.key
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# generated embeddings (rebuild with: python -m src.chunk then any Rag() call)
+index/*.npy
+
+# os
+.DS_Store

@@ -1,0 +1,7 @@
+# Python 3.10+
+pymupdf>=1.24          # PDF text layer + tables
+pdfplumber>=0.11       # second extractor, used only in the comparison
+numpy>=1.26
+sentence-transformers>=3.0   # multilingual-e5-small (CPU)
+# torch: install the CPU wheel first, it is much smaller than the default one:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
