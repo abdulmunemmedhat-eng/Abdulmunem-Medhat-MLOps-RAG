@@ -122,14 +122,14 @@ Full tables: `reports/eval30_before.md` and `reports/eval30_after.md` (tuning se
 
 | set | questions | before the sentence-scorer rework | after | note |
 |---|---|---|---|---|
-| tuning set (15 Egyptian Arabic + 15 English, 4 out of scope) | 30 | 12 | **23** | written for this rework, so it is a tuning set, not an accuracy estimate |
+| tuning set (15 Egyptian Arabic + 15 English, 4 out of scope) | 30 | 12 | **24** | written for this rework, so it is a tuning set, not an accuracy estimate |
 | dev | 26 | 19 | 16 | was used for tuning earlier; regression test |
 | held-out 1 | 14 | 9 | 7 | frozen, never tuned on |
 | held-out 2 | 14 | 5 | 6 | frozen, never tuned on |
 | five questions, extractive | 5 | 2 | 2 | one answer partial |
 | five questions, LLM (SovereignEG) | 5 | 5 | 5 | every citation checked against the PDF page |
 
-In-scope / out-of-scope split after the rework: tuning set 19/26 in scope and 4/4 out of
+In-scope / out-of-scope split after the rework: tuning set 20/26 in scope and 4/4 out of
 scope (before: 9/26 and 3/4); dev 12/22 and 4/4; held-out 1 3/10 and 4/4; held-out 2
 2/10 and 4/4.
 
@@ -138,11 +138,11 @@ neighbours inside the same chunk. A chunk is one page of one section, so a windo
 crosses a page or a section, and a neighbour is added only when both sentences are plain
 prose - never a heading, a question line, a table row or boilerplate. That mode is the
 app default because it scored better on every set than quoting one sentence alone:
-tuning 23/30 vs 21/30, dev 16/26 vs 16/26, held-out 1 7/14 vs 7/14, held-out 2 6/14 vs
-6/14 (sum 52 vs 50). `Rag.answer(..., answer_span="sentence")` still gives the single
+tuning 24/30 vs 21/30, dev 16/26 vs 16/26, held-out 1 7/14 vs 7/14, held-out 2 6/14 vs
+6/14 (sum 53 vs 50). `Rag.answer(..., answer_span="sentence")` still gives the single
 sentence if you want the narrower answer.
 
-Read the four numbers honestly: the rework is +11 on the set it was built for, +1 on
+Read the four numbers honestly: the rework is +12 on the set it was built for, +1 on
 held-out 2, -2 on held-out 1 and -3 on dev. dev is the set the first scorer was tuned
 against, so it is the set that flatters the old code; the two held-out sets, which were
 never tuned on, move by one question each. What the rework reliably fixed is the failure
@@ -213,20 +213,21 @@ pure-Python BM25. No API, no key, $0/month. Embeddings are cached in `index/`.
   `كام -> كم`, `امتى -> متى`, `مين -> من`, `ليه -> لماذا`, `ازاي -> كيف`) and colloquial
   vocabulary is mapped to the words the documents use (`تول جايد -> tool guide`,
   `كونسلتيشن -> consultation`). Nothing is downloaded and no key is used.
-* Measured after that rework: tuning set 23/30 (in-scope 19/26, out-of-scope 4/4), dev
+* Measured after that rework: tuning set 24/30 (in-scope 20/26, out-of-scope 4/4), dev
   16/26 (12/22, 4/4), held-out 1 7/14 (3/10, 4/4), held-out 2 6/14 (2/10, 4/4). Before the
-  rework the same sets were 12/30, 19/26, 9/14 and 5/14. The window alone added two
-  questions to the tuning set (`t08` course instructor, `u02` tool-guide count): both are
-  cases where the right page was found and the neighbouring sentence carried the fact. The full before/after tables are
+  rework the same sets were 12/30, 19/26, 9/14 and 5/14. The window added two questions
+  to the tuning set (`t08` course instructor, `u02` tool-guide count): both are cases where
+  the right page was found and the neighbouring sentence carried the fact. Asking which
+  language something is in now prefers the sentence that names a language, which added
+  `t07` (certificates are issued in English only). The full before/after tables are
   `reports/eval30_before.md` and `reports/eval30_after.md`; the three older sets were run
   again after the change and their tables are in `eval/`. dev is the set the first scorer
   was tuned on, so its drop is the price of a scorer built for a different failure mode;
   the two held-out sets, never tuned on, move by one question each (see the Evaluation
   section for the honest reading).
-* Remaining failures on the tuning set (7 of 30): `t05` recordings storage, `t07`
-  certificate language, `t11` which roadmap to start with, `t13` company services, `u05`
-  recording retention (stated in Arabic only), `u06` payment after acceptance, `u07`
-  partners. Three are refusals of questions
+* Remaining failures on the tuning set (6 of 30): `t05` recordings storage, `t11` which
+  roadmap to start with, `t13` company services, `u05` recording retention (stated in
+  Arabic only), `u06` payment after acceptance, `u07` partners. Three are refusals of questions
   the corpus can answer; the rest are sentences that share words with the question but do
   not answer it. The one held-out question this round cost is `v07` (YouTube video count),
   which the number-adjacency rule now sends to a course row; that rule gained more than it
