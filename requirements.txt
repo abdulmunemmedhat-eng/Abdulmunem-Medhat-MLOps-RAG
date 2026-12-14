@@ -2,3 +2,5 @@
 # The retrieval index and the embeddings are committed, so no model is downloaded here.
 streamlit>=1.36,<2
 numpy>=1.26,<3
+faiss-cpu>=1.8
+numpy>=1.26
