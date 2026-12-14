@@ -10,7 +10,10 @@ Nothing secret lives in this repo. At runtime:
     GEMINI_EMBED_MODEL   default gemini-embedding-001
     GEMINI_CHAT_MODEL    default gemini-flash-latest
 
-`get_provider()` returns whichever is configured, SovereignEG first.
+`get_provider()` uses PROVIDER when set (sovereigneg | gemini) and otherwise
+picks whichever key is configured, SovereignEG first. Each provider keeps its
+own index file: the embedding models have different dimensions, so an index
+built by one is never queried by the other.
 """
 from __future__ import annotations
 
@@ -154,7 +157,12 @@ class GeminiProvider(Provider):
 
 
 def get_provider() -> Provider:
-    """SovereignEG first, Gemini second, clear error when neither is configured."""
+    """PROVIDER wins when set; otherwise SovereignEG, then Gemini."""
+    wanted = os.environ.get("PROVIDER", "").strip().lower()
+    if wanted in ("sovereigneg", "sovereign", "sovereign_eg"):
+        return SovereignProvider()
+    if wanted == "gemini":
+        return GeminiProvider()
     if os.environ.get("SOVEREIGN_API_KEY", "").strip():
         return SovereignProvider()
     if os.environ.get("GEMINI_API_KEY", "").strip():

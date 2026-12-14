@@ -26,7 +26,7 @@ import numpy as np                               # noqa: E402
 from src import chunk as chunk_mod               # noqa: E402
 from src.providers import get_provider           # noqa: E402
 
-OUT = ROOT / "index" / "llm"
+INDEX_DIR = ROOT / "data" / "index"
 
 
 def main() -> None:
@@ -39,16 +39,18 @@ def main() -> None:
     faiss.normalize_L2(matrix)
     index = faiss.IndexFlatIP(matrix.shape[1])
     index.add(matrix)
-    OUT.mkdir(parents=True, exist_ok=True)
-    faiss.write_index(index, str(OUT / "faiss.index"))
-    (OUT / "chunks.jsonl").write_text(
+    INDEX_DIR.mkdir(parents=True, exist_ok=True)
+    stem = provider.name
+    faiss.write_index(index, str(INDEX_DIR / f"faiss_{stem}.bin"))
+    (INDEX_DIR / f"chunks_{stem}.jsonl").write_text(
         "\n".join(json.dumps(c, ensure_ascii=False) for c in chunks))
     corpus_hash = hashlib.md5(
         ("".join(c["text_index"] for c in chunks) + provider.embed_model).encode()).hexdigest()
     meta = {"provider": provider.name, "embed_model": provider.embed_model,
+            "index_file": f"data/index/faiss_{stem}.bin",
             "dim": int(matrix.shape[1]), "count": len(chunks),
             "corpus_hash": corpus_hash, "built_from": "data/clean_kb.jsonl"}
-    (OUT / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
+    (INDEX_DIR / f"meta_{stem}.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
     print(json.dumps(meta, indent=2))
 
 

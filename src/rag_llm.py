@@ -25,16 +25,18 @@ from .providers import Provider, get_provider
 from .rag import BM25, tokenize
 
 ROOT = Path(__file__).resolve().parent.parent
-INDEX = ROOT / "index" / "llm"
+INDEX_DIR = ROOT / "data" / "index"
 OUT_OF_SCOPE = "[OUT_OF_SCOPE]"
 
 SYSTEM = """You are the MLOps MENA community assistant. You answer from the passages given to you and nothing else.
 
 Rules:
-1. Use ONLY the passages. Never add a fact, number, price, date, name or link that is not in them. If the passages do not answer the question, output {marker} on its own line and then, in the question's language, tell the user this is not in the knowledge base and point them to the community channels listed below.
-2. Cite every factual claim with [<section> — page <N>] using the section name and page number printed on the passage you used.
-3. Answer in the language the question was asked in: Modern Standard Arabic, Egyptian Arabic, or English. Never answer an Arabic question in English.
-4. If the file itself marks information as unpublished, not announced, or a TODO, say clearly that it is not published yet. Do not guess what it will be.
+1. Use ONLY the passages. Never add a fact, number, price, date, name or link that is not in them.
+2. Two different cases, never mixed:
+   a. The file knows the topic but marks it unpublished, not announced or a TODO (founding year, co-founder, FDE and LLMOps program dates, consultation prices, company service prices). Say the information is not published in the data yet — "المعلومة دي غير منشورة في البيانات" — and still give the section and page where the file says so.
+   b. The question is outside the knowledge base entirely (weather, other platforms' prices, football, chit-chat). Output {marker} on its own line, say you do not know ("معرفش"), and point to the community channels below (WhatsApp, Discord, Telegram, hello@mlopsmena.com; for booking or courses academy.mlopsmena.com/en/contact).
+3. Cite every answer with [<section> — page <N>] using the section name and page printed on the passage you used. An answer with no citation is wrong, including the "not published" answer.
+4. Answer in the language the question was asked in: Modern Standard Arabic, Egyptian Arabic, or English. Never answer an Arabic question in English.
 5. Be brief: two to four sentences, then the citations. No preamble.
 
 Community channels from the file:
@@ -71,17 +73,23 @@ def community_channels(chunks: list[dict]) -> list[str]:
 
 
 class RagLLM:
-    def __init__(self, provider: Provider | None = None, index_dir: Path = INDEX) -> None:
+    def __init__(self, provider: Provider | None = None, index_dir: Path = INDEX_DIR) -> None:
         self.provider = provider or get_provider()
         self.index_dir = index_dir
-        meta = json.loads((index_dir / "meta.json").read_text())
+        self.stem = self.provider.name
+        meta_path = index_dir / f"meta_{self.stem}.json"
+        if not meta_path.exists():
+            raise RuntimeError(f"no index for provider '{self.stem}': build it with "
+                               f"PROVIDER={self.stem} python3 scripts/build_index.py")
+        meta = json.loads(meta_path.read_text())
         if meta["embed_model"] != self.provider.embed_model:
             raise RuntimeError(
                 f"index was built with {meta['embed_model']} but the provider is "
                 f"{self.provider.embed_model}: rebuild with scripts/build_index.py")
         self.meta = meta
-        self.chunks = [json.loads(l) for l in (index_dir / "chunks.jsonl").read_text().splitlines() if l.strip()]
-        self.index = faiss.read_index(str(index_dir / "faiss.index"))
+        self.chunks = [json.loads(l) for l in
+                       (index_dir / f"chunks_{self.stem}.jsonl").read_text().splitlines() if l.strip()]
+        self.index = faiss.read_index(str(index_dir / f"faiss_{self.stem}.bin"))
         self.docs = [tokenize(c["section"]) * 2 + tokenize(c.get("section_label", "")) + tokenize(c["text"])
                      for c in self.chunks]
         self.bm25 = BM25(self.docs, b=0.25)
@@ -120,6 +128,9 @@ class RagLLM:
                     {"role": "user", "content": "Passages:\n" + "\n\n".join(passages)
                                                 + f"\n\nQuestion: {question}"}]
         text = self.provider.chat(messages, max_tokens=max_tokens)
+        if not text.strip():
+            # a reasoning model can spend the whole budget before writing anything
+            text = self.provider.chat(messages, max_tokens=max_tokens * 3)
         refused = OUT_OF_SCOPE in text
         clean = text.replace(OUT_OF_SCOPE, "").strip()
         pages = [int(p) for p in re.findall(r"(?:صفحة|page)\s*(\d+)", clean, re.I)]
