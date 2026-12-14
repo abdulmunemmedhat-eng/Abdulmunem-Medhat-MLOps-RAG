@@ -14,9 +14,6 @@ A broken Arabic extraction shows up as many single-letter words and short averag
 | pymupdf | 3033 | 1142 | 2.66 | 0.354 | 0 | 6/25 | 10/10 |
 | pdfplumber | 2605 | 687 | 1.49 | 0.678 | 1578 | 0/25 | 10/10 |
 
-
-The text layer alone yields 3,049 Arabic characters at 2.58 letters per word with 34% single-letter words: broken. The hybrid path used here (text layer for Latin, masked Tesseract `ara` for Arabic) gives 2563 Arabic characters at 4.73 letters per word with 3% single-letter words in the cleaned output, which is normal Arabic.
-
 ## Traps
 
 | trap | measured on the output | count | how it was handled |

@@ -80,6 +80,8 @@ def fix_parens(text: str) -> str:
     text = re.sub(r"\(\s*\)\s*\(([^()]{1,40})\)", r"(\1)", text)
     # ')1 قدم (Apply)' -> '1) قدم (Apply)'
     text = re.sub(r"^\)(\d{1,2})\s", r"\1) ", text)
+    text = re.sub(r"\(\s*\(\s*\(", "(", text)
+    text = re.sub(r"\)\s*\)\s*\)", ")", text)
     return text
 
 
@@ -303,6 +305,8 @@ def main() -> None:
 
     # 3. text-level repairs
     for b in blocks:
+        if b.section:
+            b.section = clean_title(fix_parens(unify_digits(fix_ocr(b.section))))
         if b.kind == "table" and b.rows:
             b.rows = [[fix_parens(unify_dates(unify_digits(fix_ocr(c)))) for c in row] for row in b.rows]
             b.text = rows_to_md(b.rows)

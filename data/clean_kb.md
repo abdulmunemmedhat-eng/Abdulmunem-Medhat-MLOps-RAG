@@ -75,7 +75,7 @@ donation program).
 الشركاء: زمرة (Zomra) منصة تعليمية, و DevisionX شريك صناعيء و DataCamp من خلال برنامج التبرعات.
 
 
-## 2. Statistics - community size (الأرقام)  (page 3)
+## 2. Statistics - community size ((( الأرقام)  (page 3)
 
 2. Statistics - community size ((( الأرقام)
 
@@ -110,7 +110,7 @@ MLOps MENA is one of the larger bilingual ML communities in the region. (the "on
 not a published fact)
 
 
-## 3. Team & leadership ( - )(فريق العمل) CURRENT, from /team page  (page 5)
+## 3. Team & leadership (فريق العمل) CURRENT, from /team page  (page 5)
 
 3. Team & leadership (فريق العمل) CURRENT, from /team page
 
