@@ -3,7 +3,7 @@
 A retrieval-augmented assistant that answers questions about the MLOps MENA community from its own knowledge base, with a citation on every answer. Two branches:
 
 - **`main` (this branch): the LLM version.** Hybrid retrieval, then an LLM writes the answer in the language of the question and cites `[section — page N]`.
-- **`no-llm`: the bonus version.** Same retrieval, no model: the answer is extracted from the best sentence. No API key needed at all.
+- **[`no-llm`](https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/tree/no-llm): the bonus version.** Same corpus, same chunks, same BM25F, but the dense channel is a local e5-small model (384 dims) instead of the API's embeddinggemma (768); no model writes the answer, it is extracted from the best sentence. No API key needed at all.
 
 Both branches are measured on the same question sets; the tables below come from real runs, not estimates.
 
@@ -12,7 +12,7 @@ Both branches are measured on the same question sets; the tables below come from
 | branch | what it is | needs a key |
 |---|---|---|
 | `main` (this branch) | hybrid retrieval + LLM answer with citations | yes (SovereignEG or Gemini) |
-| `no-llm` | same corpus, same chunks, same BM25F; **dense retrieval differs** (local e5-small, 384 dims, instead of the API's embeddinggemma, 768), extractive answer only | no |
+| [`no-llm`](https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/tree/no-llm) | same corpus, same chunks, same BM25F; **dense retrieval differs** (local e5-small, 384 dims, instead of the API's embeddinggemma, 768), extractive answer only | no |
 
 Same questions, both branches (the dense channel differs, so this compares two systems, not one system with a switch): no-LLM scores 25/30 · 5/17 · 1/5 · 4/10 on questions30, holdout15, traps5 and blind10; the LLM numbers are in the table below. The `no-llm` branch's README carries the comparison from its side.
 
@@ -128,7 +128,7 @@ Reading the traps column: strict means the answer refuses and names a community 
 
 ### 30-question set, both branches
 
-The full tables, with the complete answer text for every question, are in `reports/eval_llm_30.md` (LLM), `reports/eval_30.md` (no-LLM), `reports/eval_llm_holdout.md` and `reports/eval_llm_traps.md`; each has a `.csv` beside it.
+The full tables, with the complete answer text for every question, are in [reports/eval_llm_30.md](https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/blob/main/reports/eval_llm_30.md) (LLM), [reports/eval_30.md](https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/blob/no-llm/reports/eval_30.md) (no-LLM branch), [reports/eval_llm_holdout.md](https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/blob/main/reports/eval_llm_holdout.md) and [reports/eval_llm_traps.md](https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/blob/main/reports/eval_llm_traps.md); each has a `.csv` beside it, and the no-LLM side is in the same `reports/` folder on that branch.
 
 | # | lang | question | expected | bot answer (LLM, truncated) | no-LLM | LLM |
 |---|---|---|---|---|---|---|
