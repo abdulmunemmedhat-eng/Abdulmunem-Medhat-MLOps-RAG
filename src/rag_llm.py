@@ -33,7 +33,7 @@ CACHE_DIR = ROOT / "data" / "cache" / "answers"
 LOG_DIR = ROOT / "data" / "logs"
 OUT_OF_SCOPE = "[OUT_OF_SCOPE]"
 PROMPT_VERSION = "3"      # part of the cache key: a prompt edit never serves an old answer
-DISPLAY_VERSION = "2"     # part of the cache key: a display change retires answers too
+DISPLAY_VERSION = "3"     # part of the cache key: a display change retires answers too
 SEMANTIC_THRESHOLD = 0.90
 
 SYSTEM = """You are the MLOps MENA community assistant. You answer from the passages given to you and nothing else.
