@@ -172,9 +172,12 @@ class RagLLM:
                 continue
         best, best_score = None, 0.0
         lang = self._lang(question)
+        fingerprint = self._fingerprint()
         for row in rows[-50:]:
             if row.get("lang", lang) != lang:
                 continue
+            if row.get("fp") != fingerprint:
+                continue          # written under another prompt/model/corpus: never serve it
             if len(row.get("vec") or []) != vector.shape[1]:
                 continue          # vectors from another embedding model: never compare
             score = float(np.dot(np.array(row["vec"], dtype="float32"), vector[0]))
@@ -188,6 +191,13 @@ class RagLLM:
             return cached
         return None
 
+    def _fingerprint(self) -> str:
+        """Prompt + model + corpus in one string: a cached answer is only reused
+        when all three still match, so a prompt edit cannot come back as a stale reply."""
+        raw = "|".join([PROMPT_VERSION, self.provider.name, getattr(self.provider, "chat_model", ""),
+                        self.provider.embed_model, self.meta.get("corpus_hash", "")])
+        return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
+
     def _semantic_put(self, question: str, vector: np.ndarray, key: str) -> None:
         path = self.cache_dir / "semantic.jsonl"
         if path.exists():                       # cap the memory at the last 200 questions
@@ -195,6 +205,7 @@ class RagLLM:
             path.write_text("\n".join(rows) + ("\n" if rows else ""))
         with path.open("a") as fh:
             fh.write(json.dumps({"q": question, "key": key, "lang": self._lang(question),
+                                 "fp": self._fingerprint(),
                                  "dim": int(vector.shape[1]), "model": self.provider.embed_model,
                                  "vec": [round(float(x), 6) for x in vector[0]]}, ensure_ascii=False) + "\n")
 
