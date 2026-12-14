@@ -1,7 +1,7 @@
 # Knowledge base cleaning report
 
 Source: `data/raw/mlops-mena-knowledge-base-messy.pdf`  
-Output: `data/clean_kb.jsonl` (252 records, 24784 characters)  
+Output: `data/clean_kb.jsonl` (252 records, 24782 characters)  
 Citation page = physical PDF page (see the footer note below).
 
 ## Extractor comparison
@@ -36,6 +36,7 @@ A broken Arabic extraction shows up as many single-letter words and short averag
 
 ## Actions taken
 
+- `column_shift`: 2
 - `date_iso`: 30
 - `digits_western`: 1
 - `drop_editor_note`: 1
@@ -45,6 +46,7 @@ A broken Arabic extraction shows up as many single-letter words and short averag
 - `merge_block`: 28
 - `ocr_fix`: 2
 - `paren_swap`: 35
+- `split_glued_number`: 2
 
 ### FAQ pairs rebuilt
 

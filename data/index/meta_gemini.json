@@ -1,0 +1,9 @@
+{
+  "provider": "gemini",
+  "embed_model": "gemini-embedding-001",
+  "index_file": "data/index/faiss_gemini.bin",
+  "dim": 3072,
+  "count": 52,
+  "corpus_hash": "1641bff783381f36a67b0aa12ba982b4",
+  "built_from": "data/clean_kb.jsonl"
+}

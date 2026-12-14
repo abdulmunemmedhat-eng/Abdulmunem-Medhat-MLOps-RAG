@@ -4,6 +4,6 @@
   "index_file": "data/index/faiss_sovereigneg.bin",
   "dim": 768,
   "count": 52,
-  "corpus_hash": "7901b2b44a3d20b974d78eb02641345a",
+  "corpus_hash": "999440ae39e6d17e557f3a0c3d4482fc",
   "built_from": "data/clean_kb.jsonl"
 }

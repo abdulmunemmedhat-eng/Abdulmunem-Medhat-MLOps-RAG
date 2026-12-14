@@ -29,6 +29,10 @@ class ProviderError(RuntimeError):
     pass
 
 
+class RateLimited(ProviderError):
+    """429 from the provider after every retry: the caller may switch provider."""
+
+
 # The Student plan allows 20 requests per minute across the organisation, so the
 # client paces itself instead of collecting 429s. Override with
 # PROVIDER_MIN_INTERVAL (seconds) if the plan changes.
@@ -59,7 +63,11 @@ def _post(url: str, payload: dict, headers: dict, timeout: int = 180, retries: i
             detail = exc.read().decode("utf-8", "replace")[:300]
             last = ProviderError(f"{exc.code} from {url}: {detail}")
             if exc.code == 429:
-                time.sleep(20 * (attempt + 1))
+                # short backoff first: a demo answer is worth waiting seconds for,
+                # not minutes. After the last attempt the caller can fall back.
+                if attempt + 1 >= retries:
+                    raise RateLimited(f"429 from {url}: {detail}")
+                time.sleep(3 * (attempt + 1))
                 continue
             if exc.code in (500, 502, 503, 504):
                 time.sleep(2 * (attempt + 1))
@@ -109,12 +117,20 @@ class SovereignProvider(Provider):
         return out
 
     def chat(self, messages: list[dict], max_tokens: int = 700, temperature: float = 0.0) -> str:
+        return self.chat_detailed(messages, max_tokens, temperature)["text"]
+
+    def chat_detailed(self, messages: list[dict], max_tokens: int = 700,
+                      temperature: float = 0.0) -> dict:
         _pace_wait()
         data = _post(f"{self.base}/chat/completions",
                      {"model": self.chat_model, "messages": messages,
                       "max_tokens": max_tokens, "temperature": temperature}, self._headers())
-        message = (data.get("choices") or [{}])[0].get("message") or {}
-        return (message.get("content") or "").strip()
+        choice = (data.get("choices") or [{}])[0]
+        message = choice.get("message") or {}
+        return {"text": (message.get("content") or "").strip(),
+                "finish_reason": choice.get("finish_reason"),
+                "reasoning_chars": len(message.get("reasoning_content") or ""),
+                "model": data.get("model", self.chat_model)}
 
 
 class GeminiProvider(Provider):
@@ -124,7 +140,7 @@ class GeminiProvider(Provider):
     def __init__(self) -> None:
         self.key = os.environ.get("GEMINI_API_KEY", "").strip()
         self.embed_model = os.environ.get("GEMINI_EMBED_MODEL", "gemini-embedding-001")
-        self.chat_model = os.environ.get("GEMINI_CHAT_MODEL", "gemini-flash-latest")
+        self.chat_model = os.environ.get("GEMINI_CHAT_MODEL", "gemini-flash-lite-latest")
         if not self.key:
             raise ProviderError("GEMINI_API_KEY is not set")
 
@@ -142,6 +158,10 @@ class GeminiProvider(Provider):
         return out
 
     def chat(self, messages: list[dict], max_tokens: int = 700, temperature: float = 0.0) -> str:
+        return self.chat_detailed(messages, max_tokens, temperature)["text"]
+
+    def chat_detailed(self, messages: list[dict], max_tokens: int = 700,
+                      temperature: float = 0.0) -> dict:
         system = "\n".join(m["content"] for m in messages if m["role"] == "system")
         turns = [{"role": "user" if m["role"] == "user" else "model",
                   "parts": [{"text": m["content"]}]}
@@ -153,7 +173,9 @@ class GeminiProvider(Provider):
         data = _post(f"{self.base}/models/{self.chat_model}:generateContent", payload, self._headers())
         candidates = data.get("candidates") or [{}]
         parts = (candidates[0].get("content") or {}).get("parts") or []
-        return "".join(p.get("text", "") for p in parts).strip()
+        return {"text": "".join(p.get("text", "") for p in parts).strip(),
+                "finish_reason": candidates[0].get("finishReason"),
+                "reasoning_chars": 0, "model": self.chat_model}
 
 
 def get_provider() -> Provider:

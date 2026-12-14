@@ -13,19 +13,24 @@ Answer rules, enforced in the system prompt and checked in evaluation:
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
+import time
 from collections import defaultdict
 from pathlib import Path
 
 import faiss
 import numpy as np
 
-from .providers import Provider, get_provider
+from .providers import Provider, ProviderError, RateLimited, get_provider
 from .rag import BM25, tokenize
 
 ROOT = Path(__file__).resolve().parent.parent
 INDEX_DIR = ROOT / "data" / "index"
+CACHE_DIR = ROOT / "data" / "cache" / "answers"
+LOG_DIR = ROOT / "data" / "logs"
 OUT_OF_SCOPE = "[OUT_OF_SCOPE]"
 
 SYSTEM = """You are the MLOps MENA community assistant. You answer from the passages given to you and nothing else.
@@ -34,7 +39,7 @@ Rules:
 1. Use ONLY the passages. Never add a fact, number, price, date, name or link that is not in them.
 2. Two different cases, never mixed:
    a. The file knows the topic but marks it unpublished, not announced or a TODO (founding year, co-founder, FDE and LLMOps program dates, consultation prices, company service prices). Say the information is not published in the data yet — "المعلومة دي غير منشورة في البيانات" — and still give the section and page where the file says so.
-   b. The question is outside the knowledge base entirely (weather, other platforms' prices, football, chit-chat). Output {marker} on its own line, say you do not know ("معرفش"), and point to the community channels below (WhatsApp, Discord, Telegram, hello@mlopsmena.com; for booking or courses academy.mlopsmena.com/en/contact).
+   b. The question is outside the knowledge base entirely (weather, other platforms' prices, football, chit-chat). Output {marker} on its own line, say you do not know ("معرفش"), point to the community channels below (WhatsApp, Discord, Telegram, hello@mlopsmena.com; for booking or courses academy.mlopsmena.com/en/contact), and cite the section and page where those channels are listed.
 3. Cite every answer with [<section> — page <N>] using the section name and page printed on the passage you used. An answer with no citation is wrong, including the "not published" answer.
 4. Answer in the language the question was asked in: Modern Standard Arabic, Egyptian Arabic, or English. Never answer an Arabic question in English.
 5. Be brief: two to four sentences, then the citations. No preamble.
@@ -94,6 +99,12 @@ class RagLLM:
                      for c in self.chunks]
         self.bm25 = BM25(self.docs, b=0.25)
         self.channels = community_channels(self.chunks)
+        self.cache_dir = CACHE_DIR
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.log_path = LOG_DIR / "llm_calls.jsonl"
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        self._fallback: "RagLLM | None" = None
+        self._fallback_tried = False
 
     # ------------------------------------------------------------------ retrieval
     def retrieve(self, question: str, k: int = 5, pool: int = 20) -> list[dict]:
@@ -116,8 +127,59 @@ class RagLLM:
                  "bm25_rank": (sparse.index(i) + 1) if i in sparse else None}
                 for i, s in top]
 
+    # ------------------------------------------------------------------- cache/logs
+    def _cache_key(self, question: str, k: int) -> str:
+        raw = "|".join([self.provider.name, getattr(self.provider, "chat_model", ""),
+                        self.meta.get("embed_model", ""), self.meta.get("corpus_hash", ""),
+                        str(k), question.strip().lower()])
+        return hashlib.sha1(raw.encode("utf-8")).hexdigest()
+
+    def _cache_get(self, key: str) -> dict | None:
+        path = self.cache_dir / f"{key}.json"
+        if path.exists():
+            try:
+                return json.loads(path.read_text())
+            except json.JSONDecodeError:
+                return None
+        return None
+
+    def _cache_put(self, key: str, payload: dict) -> None:
+        (self.cache_dir / f"{key}.json").write_text(json.dumps(payload, ensure_ascii=False))
+
+    def _log(self, record: dict) -> None:
+        with self.log_path.open("a") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    def _other_provider(self) -> "RagLLM | None":
+        """The other provider, if its key is configured and its index exists."""
+        if self._fallback_tried:
+            return self._fallback
+        self._fallback_tried = True
+        names = {"sovereigneg": "gemini", "gemini": "sovereigneg"}
+        other = names.get(self.provider.name)
+        if not other:
+            return None
+        key_env = "GEMINI_API_KEY" if other == "gemini" else "SOVEREIGN_API_KEY"
+        if not os.environ.get(key_env, "").strip():
+            return None
+        if not (self.index_dir / f"meta_{other}.json").exists():
+            return None
+        saved = os.environ.get("PROVIDER")
+        os.environ["PROVIDER"] = other
+        try:
+            self._fallback = RagLLM(index_dir=self.index_dir)
+        except Exception as exc:                      # noqa: BLE001 - report, never crash
+            print(f"[warn] fallback provider {other} unavailable: {exc}")
+            self._fallback = None
+        finally:
+            if saved is None:
+                os.environ.pop("PROVIDER", None)
+            else:
+                os.environ["PROVIDER"] = saved
+        return self._fallback
+
     # ------------------------------------------------------------------- answering
-    def answer(self, question: str, k: int = 5, max_tokens: int = 700) -> dict:
+    def answer(self, question: str, k: int = 5, max_tokens: int = 700, use_cache: bool = True) -> dict:
         hits = self.retrieve(question, k=k)
         passages = []
         for n, hit in enumerate(hits, start=1):
@@ -127,18 +189,58 @@ class RagLLM:
         messages = [{"role": "system", "content": system},
                     {"role": "user", "content": "Passages:\n" + "\n\n".join(passages)
                                                 + f"\n\nQuestion: {question}"}]
-        text = self.provider.chat(messages, max_tokens=max_tokens)
+        key = self._cache_key(question, k)
+        if use_cache:
+            cached = self._cache_get(key)
+            if cached:
+                cached["cached"] = True
+                return cached
+
+        detail = self._call_with_fallback(messages, max_tokens)
+        text = detail["text"]
         if not text.strip():
             # a reasoning model can spend the whole budget before writing anything
-            text = self.provider.chat(messages, max_tokens=max_tokens * 3)
+            detail = self._call_with_fallback(messages, max_tokens * 3)
+            text = detail["text"]
+        if not text.strip():
+            # still nothing: show the best retrieved passage, never an empty bubble
+            top = hits[0]["chunk"]
+            text = (top["text"].split("\n")[0][:400]
+                    + f"\n\n[{top['section']} — page {top['page']}]")
+            detail = {**detail, "fallback": "extractive"}
         refused = OUT_OF_SCOPE in text
         clean = text.replace(OUT_OF_SCOPE, "").strip()
         pages = [int(p) for p in re.findall(r"(?:صفحة|page)\s*(\d+)", clean, re.I)]
-        return {"answer": clean, "refused": refused, "cited_pages": pages,
-                "sources": [{"section": h["chunk"]["section"], "page": h["chunk"]["page"],
-                             "score": h["score"], "kind": h["chunk"]["kind"]} for h in hits],
-                "hits": hits, "provider": self.provider.name,
-                "chat_model": getattr(self.provider, "chat_model", "")}
+        result = {"answer": clean, "refused": refused, "cited_pages": pages,
+                  "sources": [{"section": h["chunk"]["section"], "page": h["chunk"]["page"],
+                               "score": h["score"], "kind": h["chunk"]["kind"]} for h in hits],
+                  "hits": hits, "provider": detail.get("provider", self.provider.name),
+                  "chat_model": detail.get("model", getattr(self.provider, "chat_model", "")),
+                  "finish_reason": detail.get("finish_reason"),
+                  "fallback": detail.get("fallback"), "cached": False}
+        self._log({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "q": question,
+                   "provider": result["provider"], "finish_reason": result["finish_reason"],
+                   "reasoning_chars": detail.get("reasoning_chars", 0),
+                   "empty": not text.strip(), "fallback": result["fallback"],
+                   "cited_pages": pages, "refused": refused})
+        if use_cache:
+            self._cache_put(key, result)
+        return result
+
+    def _call_with_fallback(self, messages: list[dict], max_tokens: int) -> dict:
+        """Chat once; on 429 or a provider failure try the other provider."""
+        try:
+            detail = self.provider.chat_detailed(messages, max_tokens=max_tokens)
+            detail["provider"] = self.provider.name
+            return detail
+        except (RateLimited, ProviderError) as exc:
+            other = self._other_provider()
+            if other is None:
+                raise
+            print(f"[warn] {self.provider.name} failed ({exc}); using {other.provider.name}")
+            detail = other.provider.chat_detailed(messages, max_tokens=max_tokens)
+            detail["provider"] = other.provider.name
+            return detail
 
 
 if __name__ == "__main__":

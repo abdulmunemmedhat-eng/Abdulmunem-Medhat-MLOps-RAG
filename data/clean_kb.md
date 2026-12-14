@@ -75,9 +75,9 @@ donation program).
 الشركاء: زمرة (Zomra) منصة تعليمية, و DevisionX شريك صناعيء و DataCamp من خلال برنامج التبرعات.
 
 
-## 2. Statistics - community size ((( الأرقام)  (page 3)
+## 2. Statistics - community size ( الأرقام)  (page 3)
 
-2. Statistics - community size ((( الأرقام)
+2. Statistics - community size ( الأرقام)
 
 Table merged from 3 sources. Units are not harmonised. "snapshot" rows are older.
 
@@ -87,7 +87,7 @@ Table merged from 3 sources. Units are not harmonised. "snapshot" rows are older
 | /أعضاء الواتساب | 4000+ | homepage |  |
 | Discord members | 900+ | homepage |  |
 | Course students | 1200+ | homepage | = 1200+ |
-| LinkedIn followers |  | 5000+ (homepage) | see next row ↓ |
+| LinkedIn followers | 5000+ (homepage) |  | see next row ↓ |
 | LinkedIn followers (live page) | 7388 | linkedin.com/company/mlops-mena, 2026-12-09 | newer than the homepage figure |
 | LinkedIn employees | 11-50 | LinkedIn | 24 listed |
 | YouTube subscribers | 3520 | YouTube channel, 2026-12-09 | i.e. ≈3520 |
@@ -256,7 +256,7 @@ Intelligence, Unifonic).
 |---|---|---|---|---|
 | The MLOps Practitioner Course | Junior- Mid | self-paced · 12 video lessons | FREE (Certificate of Attendance) | start any time · 54 enrolled |
 | Forward Deployed Engineer (FDE) | Mid- Senior | 6 weeks, 5 hours/week | 5000 EGP | Applications open |
-| LLMOps: Running LLM Systems in Production |  | 6 wks · 5 hours/week | 5000 EGP |  |
+| LLMOps: Running LLM Systems in Production | 6 wks · 5 hours/week |  | 5000 EGP |  |
 | LLMOps | Mid | - | To be announced | Opening soon |
 
 All four: language Arabic & English. السعر5000 جنيك للكورسين المدفوعين. FDE & LLMOps program: live on Google Meet, recordings
@@ -327,7 +327,7 @@ Assignments + final project + certificate.
 
 إلى.Mid شهادة حضور (Certificate of Attendance) بتطلع أوتوماتيك لما تتفرج على كل الفيديوهات المطلوبة
 
-وتجيب %80 أو أكترفيكويزكلسيشن. عدد المسجلين.54
+وتجيب %80 أو أكترفيكويزكلسيشن. عدد المسجلين 54
 
 كورس Deployed Engineer (FDE) 6:Forward أسابيع, 5 ساعات في الأسبوع, Mid إلى Senior السعر 5000
 
@@ -467,7 +467,7 @@ Website "What's new" 2026-10-2026 also lists a live session "Introduction to LLM
 
 (@MLOpsMENACommunity)
 
-Subscribers: 3520 (≈3520) · Videos: 108 · checked 2026-12-09. المشتركين حوالى 35 ألف, وعدد الفيديوهات.108
+Subscribers: 3520 (≈3520) · Videos: 108 · checked 2026-12-09. المشتركين حوالى 35 ألف, وعدد الفيديوهات 108
 
 OLD homepage block (still live): "YouTube views 4000+ · subscribers 1000".
 
