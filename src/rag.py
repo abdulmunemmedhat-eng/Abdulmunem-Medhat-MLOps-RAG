@@ -446,6 +446,10 @@ class Rag:
         self.sents = []
         for chunk_idx, chunk in enumerate(self.chunks):
             sents = _sentences(chunk["text"])
+            # the chunk starts with its own section heading; answering with that
+            # heading alone tells the reader nothing, so it is not a candidate
+            heading = chunk.get("section", "").strip().lower()
+            sents = [x for x in sents if x.strip().lower() != heading] or sents
             for i, sent in enumerate(sents):
                 nxt = sents[i + 1] if i + 1 < len(sents) else None
                 self.sents.append({"text": sent, "chunk": chunk, "next": nxt,
