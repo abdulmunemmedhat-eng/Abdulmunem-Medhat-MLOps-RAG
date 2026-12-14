@@ -249,3 +249,5 @@ data/index/              committed indexes (FAISS per provider + static vectors)
 - Repository: https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG
 - Deployed demo: https://abdulmunem-medhat-mlops-rag-h5inzipxgtj6meilnuvyz4.streamlit.app/
 - Cleaning report: `reports/clean_kb_report.md`
+
+© 2026 Abdelmonem Medhat. Code published for review and grading of the GDG Assiut / MLOps MENA workshop; please do not republish it as your own work.
