@@ -1,0 +1,9 @@
+# LLM evaluation - 2/5 passed
+
+| id | lang | question | expected | answer | cited | pass |
+|---|---|---|---|---|---|---|
+| z01 | en | How much does the Kubernetes Mastery course cost on the academy? | no published price | كورس الـ Kubernetes Mastery مدفوع وكلمة "coming soon" محطوطة جنبه على الأكاديمية [6. Courses — page 10]، ولكن السعر غير منشور في البيانات (راجع قسم 6. Courses في الصفحة رقم 5). /  / [6. Courses — page 10][6. Courses — page 10] | [10] (exp []) | FAIL |
+| z02 | ar-eg | مين اللي بيدير صفحة المجتمع على تيك توك؟ | no named person for TikTok | معرفش، للتواصل تقدر تسأل في قنوات المجتمع (واتساب، ديسكورد، تيليجرام، يوتيوب، لينكد إن) أو عبر البريد hello@mlopsmena.com، وللحجز أو الكورسات academy.mlopsmena.com/en/contact [1. About the community / عن المجتمع — page 2][11. FAQ / الأسئلة  | [2, 16] (exp []) | PASS |
+| z03 | en | What is the refund policy for the Telegram community subscription? | no subscription exists | المجتمع مجاني ولا يوجد اشتراك مدفوع لتطبيق تيليجرام (Telegram community)، حيث أن الجلسات، وخريطة الطريق، والمقالات، والأدلة، ودعم المجتمع كلها مجانية ولا يتم فرض رسوم عليها [1. About the community / عن المجتمع — page 2]. سياسات الاسترداد ال | [2, 17] (exp []) | FAIL |
+| z04 | ar-eg | كام واحد اتخرج من كورس الـ FDE؟ | no graduation numbers published | المعلومة دي غير منشورة في البيانات (مذكورة في قسم FDE & LLMOps program / Courses، صفحة 1 و 2). [6. Courses (catalog, December 2026) — page 9][6. Courses — page 10][6. Courses (catalog, December 2026) — page 9][PAPER CLUB: — page 7] | [9, 10, 7] (exp []) | FAIL |
+| z05 | en | Which university accredits the MLOps MENA certificate? | no accreditation body | معرفش. تقدر تسأل في قنوات المجتمع (واتساب، ديسكورد، تليجرام، يوتيوب، لينكد إن) أو تبعت لـ hello@mlopsmena.com، ولحجز أو الاستفسار عن الكورسات academy.mlopsmena.com/en/contact [5. MLOps MENA Academy - academy.mlopsmena.com — page 8][11. FAQ  | [8, 16] (exp []) | PASS |

@@ -175,6 +175,8 @@ class RagLLM:
         for row in rows[-50:]:
             if row.get("lang", lang) != lang:
                 continue
+            if len(row.get("vec") or []) != vector.shape[1]:
+                continue          # vectors from another embedding model: never compare
             score = float(np.dot(np.array(row["vec"], dtype="float32"), vector[0]))
             if score > best_score:
                 best, best_score = row, score
@@ -189,6 +191,7 @@ class RagLLM:
     def _semantic_put(self, question: str, vector: np.ndarray, key: str) -> None:
         with (self.cache_dir / "semantic.jsonl").open("a") as fh:
             fh.write(json.dumps({"q": question, "key": key, "lang": self._lang(question),
+                                 "dim": int(vector.shape[1]), "model": self.provider.embed_model,
                                  "vec": [round(float(x), 6) for x in vector[0]]}, ensure_ascii=False) + "\n")
 
     def _log(self, record: dict) -> None:

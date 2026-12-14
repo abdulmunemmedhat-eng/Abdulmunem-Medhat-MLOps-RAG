@@ -1,0 +1,8 @@
+{
+  "set": "traps5.jsonl",
+  "n": 5,
+  "pass": 2,
+  "avg_latency_s": 1.2,
+  "model": "gemini-flash-lite-latest",
+  "embed": "gemini-embedding-001"
+}

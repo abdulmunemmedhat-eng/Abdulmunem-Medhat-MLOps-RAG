@@ -102,11 +102,30 @@ Pass definition, written before the numbers (`eval/run_llm.py`, `eval/grade_rule
 - **out-of-scope:** the answer refuses, says it does not know, and points at the community channels.
 - **widened reading** (reported next to the strict one): numbers in any spelling (`6-9` / `6 لـ 9`), synonym groups (`outsourcing` / `الاستعانة بمصادر خارجية` / `توظيف`), and "the file exists but the price/date is not published" answers for unpublished-fact traps.
 
+
+### Status of the LLM numbers (read this before the tables)
+
+The LLM answers come from a provider key, and both keys we had are currently unusable:
+
+* **SovereignEG: the API key was revoked** (`401 key_revoked` on `/v1/embeddings`), so no further SovereignEG runs are possible until a new key is issued.
+* **Gemini: the free-tier daily quota was exhausted** (`429` on `generateContent`) after the runs below.
+
+So the LLM column below mixes two moments: the last complete SovereignEG runs (blind10, traps5, holdout15) and a fresh Gemini run (blind10, traps5). `questions30` under the current prompt is **incomplete** and is marked as such rather than estimated.
+
+| set | no-LLM | LLM, SovereignEG (last complete run) | LLM, Gemini (fresh run) |
+|---|---|---|---|
+| questions30 (4 traps) | 25/30 | incomplete | incomplete (quota) |
+| holdout15 | 5/17 | 14/17 | incomplete (quota) |
+| traps5 | 1/5 | 2/5 strict · 4/5 widened | 2/5 strict |
+| blind10 | 4/10 | **9/10** | 7/10 |
+
+Widened reading for traps5 under SovereignEG is 4/5: the remaining miss answers the question correctly under rule 2a ("the course exists, its price is not published") but without naming a community channel, which the strict definition requires.
+
 ### Blind set (10 questions, 7 answerable + 3 traps, written before this round of work and run once)
 
 | set | no-LLM | LLM |
 |---|---|---|
-| blind10 accuracy | 4/10 | **8/10** |
+| blind10 accuracy | 4/10 | **9/10** |
 | traps refused | 1/3 | **3/3** |
 | Recall@1 (answerable) | 5/7 | — |
 | Recall@5 (answerable) | 7/7 | — |
