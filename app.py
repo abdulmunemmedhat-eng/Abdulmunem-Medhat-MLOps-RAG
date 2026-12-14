@@ -213,11 +213,35 @@ def split_citations(text: str) -> tuple[str, list[str]]:
     return re.sub(r"[ \t]{2,}", " ", prose).strip(), found
 
 
+AR_REFUSAL_LEAD = re.compile(r"^\s*(?:معرفش|لا أعرف|مش عارف)\s*[–—\-:،,]?\s*")
+EN_REFUSAL_LEAD = re.compile(r"^\s*I\s*(?:don'?t|do not)\s*know\s*[–—\-:،,]?\s*", re.I)
+
+
+def refusal_in_question_language(text: str, arabic: bool) -> str:
+    """The refusal word follows the question's language, not the model's habit.
+
+    A cached or model-written answer can open with "معرفش" on an English question,
+    so the card reads half Arabic, half English. Display only: no prompt change.
+    """
+    text = (text or "").strip()
+    if arabic:
+        m = EN_REFUSAL_LEAD.match(text)
+        if m and text[m.end():].strip():
+            return "معرفش. " + text[m.end():].strip()
+        return text
+    m = AR_REFUSAL_LEAD.match(text)
+    if m and text[m.end():].strip():
+        rest = text[m.end():].strip()
+        return "I don't know. " + rest[0].upper() + rest[1:]
+    return text
+
+
 def render_card(answer: str, state: str, arabic: bool, sources: list[dict],
                 passage: str = "", mode: str = "") -> None:
     """Answer card: a coloured edge and label per state, then the sources."""
     style = STATE_STYLE.get(state, STATE_STYLE["answered"])
     label = style["ar"] if arabic else style["en"]
+    answer = refusal_in_question_language(answer, arabic)
     prose, citations = split_citations(answer or "")
     citations = list(dict.fromkeys(citations))
     sources = relevant_sources(sources, answer, citations)
