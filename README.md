@@ -16,7 +16,7 @@ Both branches are measured on the same question sets; the tables below come from
 | `main` (this branch) | hybrid retrieval + LLM answer with citations | yes (SovereignEG or Gemini) |
 | [`no-llm`](https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/tree/no-llm) | same corpus, same chunks; **retrieval differs**: lexical BM25F + char n-gram + static sentence vectors (no FAISS dense channel), extractive answer only | no |
 
-The bonus brief asks for a comparison on four axes, so here it is by name:
+The bonus brief asks for a comparison on three qualitative axes (alongside the shared question tables below), so here it is by name:
 
 - **What the LLM adds.** It answers in the question's language even when the fact exists only in the Arabic text, and it handles Egyptian Arabic: 9/10 vs 4/10 on blind10, and 11/17 vs 5/17 on holdout17. On traps it refuses precisely and points at the community channels: 3/3 refused vs 1/3 on the blind set.
 - **What it costs.** $0 in money on free tiers, but higher latency per answer (two provider round-trips), and it depends on an API key with rate limits: 20 requests/minute on SovereignEG's Student plan, plus Gemini's free-tier limits.
@@ -147,7 +147,7 @@ Pass definition, written before the numbers (`eval/run_llm.py`, `eval/grade_rule
 
 Strict counts a pass only when the expected fact is right and a cited page is one of the expected pages; widened is the same answer read generously (any spelling of a number, a synonym group, or a correct "not published" answer on an unpublished-fact trap), and both are printed so the gap is visible.
 
-Reading the traps column: strict means the answer refuses and names a community channel. z01 answers correctly under rule 2a (the course exists, its price is not published) but names no channel, so it fails strict and passes widened. In strict mode there are 5 failures in questions30: `t10` and `u11` are right answers that only miss strict formatting or citation matching (they pass widened, which is where 27/30 comes from); `t03` is a safe refusal; and `t07` and `t09` are retrieval misses, where the expected page never reaches the top 5.
+Reading the traps column: strict means the answer refuses and names a community channel. z01 answers correctly under rule 2a (the course exists, its price is not published) but names no channel, so it fails strict and passes widened. In strict mode there are 5 failures in questions30: `t10` (#10) and `u11` (#26) are right answers that only miss strict formatting or citation matching (they pass widened, which is where 27/30 comes from); `t03` (#3) is a safe refusal; and `t07` (#7) and `t09` (#9) are retrieval misses, where the expected page never reaches the top 5.
 
 ### 30-question set, both branches
 
@@ -223,8 +223,8 @@ never shows a blank page.
 
 ## Known limitations
 
-- **Retrieval misses** (`t07`, `t09`): the expected page never reaches the top 5, so no answer can be right. Documented, not tuned per question.
-- **One refusal on an answerable question** (`t03`, refund timing): the page is retrieved, but the English line on page 17 carries "within 14 days of the request" while the Arabic duplicate below it does not, and the two were chunked separately, so the model saw the version without the number and refused instead of guessing.
+- **Retrieval misses** (`t07` / #7, `t09` / #9): the expected page never reaches the top 5, so no answer can be right. Documented, not tuned per question.
+- **One refusal on an answerable question** (`t03` / #3, refund timing): the page is retrieved, but the English line on page 17 carries "within 14 days of the request" while the Arabic duplicate below it does not, and the two were chunked separately, so the model saw the version without the number and refused instead of guessing.
 - **Trap without a channel** (`z01`): the answer is correct under rule 2a ("the course exists, its price is not published") but names no community channel, so it fails the strict trap definition.
 - **OCR residue in the source**: a few short Arabic table cells are still garbled (`شهونر ساعة`, `طالت`) and one founder row keeps reversed parentheses; the text is quoted as it appears in the file.
 - **Which provider produced a number**: evaluation runs are labelled with the exact provider and model (SovereignEG/Qwen3.8-27B-FP8); the live demo runs on active keys configured in Streamlit Secrets.
