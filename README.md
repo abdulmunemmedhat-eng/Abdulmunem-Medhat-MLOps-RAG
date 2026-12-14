@@ -52,7 +52,7 @@ Same corpus, same chunks, same questions; the only difference is how the answer 
 | set | no-LLM (this branch) | LLM (`main`) |
 |---|---|---|
 | questions30 (4 out of scope) | 25/30 | 25/30 |
-| holdout15 (Egyptian Arabic heavy) | 5/17 | **11/17** |
+| holdout17 (Egyptian Arabic heavy) | 5/17 | **11/17** |
 | traps5 (must refuse) | 1/5 | 2/5 strict · **4/5** widened |
 | blind10 | 4/10 | **9/10** |
 | cost per answer | $0, no key | $0 on the free tier, one embedding + one chat request |
