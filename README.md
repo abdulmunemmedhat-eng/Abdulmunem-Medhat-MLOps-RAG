@@ -4,7 +4,7 @@
 
 A retrieval-augmented assistant that answers questions about the MLOps MENA community from its own knowledge base, with a citation on every answer. Two branches:
 
-- **`main` (this branch): the LLM version.** Hybrid retrieval, then an LLM writes the answer in the language of the question and cites `[section — page N]`.
+- **`main` (this branch): the LLM version.** Hybrid retrieval, then an LLM writes the answer in the language of the question. The citations come out of the prose: every answer carries a **Sources** panel underneath it, one row per cited passage with its section and physical page.
 - **[`no-llm`](https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/tree/no-llm): the bonus version.** Same corpus and same chunks, different retrieval stack: lexical BM25F + character n-grams + static sentence vectors, where `main` runs FAISS dense + BM25F. No model writes the answer, it is extracted from the best sentence. No API key needed at all.
 
 Both branches are measured on the same question sets; the tables below come from real runs, not estimates.
@@ -58,7 +58,7 @@ The dense side is an API call at query time, so the app runs on a free CPU host:
 
 Guardrails that live in code, not in the prompt alone:
 
-- **Citations are mapped by code.** The model may only write `[1]`, `[2]`; `_map_citations` turns those numbers into `[section — page N]` from the passage metadata and drops any number outside the retrieved top-5, so a page number the model invents cannot reach the reader.
+- **Citations are mapped by code.** The model may only write `[1]`, `[2]`; `_map_citations` turns those numbers into a section and page from the passage metadata and drops any number outside the retrieved top-5, so a page number the model invents cannot reach the reader. The rows are rendered in the Sources panel under the answer, not inline in the prose.
 - **Follow-up rewriting.** A short follow-up with a pronoun is rewritten into a standalone question in the same language before retrieval, so the second turn is not searched as a fragment.
 - **Numbers and links are checked.** `_unverified_tokens` compares every number, email and URL in the draft against the retrieved passages; on a mismatch the model is asked once to rewrite using only the passages.
 - **The answer cache is split by language and fingerprinted.** A cached answer is only reused when the prompt version, chat model, embedding model and corpus hash all still match, and never across languages.

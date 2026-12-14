@@ -214,6 +214,7 @@ def split_citations(text: str) -> tuple[str, list[str]]:
 
 
 AR_REFUSAL_LEAD = re.compile(r"^\s*(?:معرفش|لا أعرف|مش عارف)\s*[–—\-:،,]?\s*")
+AR_REFUSAL_PARENS = re.compile(r"\s*[\(\[]\s*[\"'\u201c\u201d]?\s*(?:معرفش|لا أعرف|مش عارف)\s*[\"'\u201c\u201d]?\s*[\)\]]")
 EN_REFUSAL_LEAD = re.compile(r"^\s*I\s*(?:don'?t|do not)\s*know\s*[–—\-:،,]?\s*", re.I)
 
 
@@ -229,6 +230,9 @@ def refusal_in_question_language(text: str, arabic: bool) -> str:
         if m and text[m.end():].strip():
             return "معرفش. " + text[m.end():].strip()
         return text
+    # an English answer must not carry the Arabic refusal, wherever it sits:
+    # the model writes I don't know ("معرفش") and a cached answer keeps that text
+    text = AR_REFUSAL_PARENS.sub("", text).strip()
     m = AR_REFUSAL_LEAD.match(text)
     if m and text[m.end():].strip():
         rest = text[m.end():].strip()

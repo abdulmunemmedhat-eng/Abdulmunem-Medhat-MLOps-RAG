@@ -33,6 +33,7 @@ CACHE_DIR = ROOT / "data" / "cache" / "answers"
 LOG_DIR = ROOT / "data" / "logs"
 OUT_OF_SCOPE = "[OUT_OF_SCOPE]"
 PROMPT_VERSION = "3"      # part of the cache key: a prompt edit never serves an old answer
+DISPLAY_VERSION = "2"     # part of the cache key: a display change retires answers too
 SEMANTIC_THRESHOLD = 0.90
 
 SYSTEM = """You are the MLOps MENA community assistant. You answer from the passages given to you and nothing else.
@@ -139,7 +140,8 @@ class RagLLM:
 
     # ------------------------------------------------------------------- cache/logs
     def _cache_key(self, question: str, k: int) -> str:
-        raw = "|".join([PROMPT_VERSION, self.provider.name, getattr(self.provider, "chat_model", ""),
+        raw = "|".join([PROMPT_VERSION, DISPLAY_VERSION, self.provider.name,
+                        getattr(self.provider, "chat_model", ""),
                         self.meta.get("embed_model", ""), self.meta.get("corpus_hash", ""),
                         str(k), question.strip().lower()])
         return hashlib.sha1(raw.encode("utf-8")).hexdigest()
@@ -194,7 +196,8 @@ class RagLLM:
     def _fingerprint(self) -> str:
         """Prompt + model + corpus in one string: a cached answer is only reused
         when all three still match, so a prompt edit cannot come back as a stale reply."""
-        raw = "|".join([PROMPT_VERSION, self.provider.name, getattr(self.provider, "chat_model", ""),
+        raw = "|".join([PROMPT_VERSION, DISPLAY_VERSION, self.provider.name,
+                        getattr(self.provider, "chat_model", ""),
                         self.provider.embed_model, self.meta.get("corpus_hash", "")])
         return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
 
