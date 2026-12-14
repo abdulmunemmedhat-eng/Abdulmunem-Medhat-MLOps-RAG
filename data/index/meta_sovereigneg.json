@@ -3,7 +3,7 @@
   "embed_model": "SovereignEG/embeddinggemma-300m",
   "index_file": "data/index/faiss_sovereigneg.bin",
   "dim": 768,
-  "count": 52,
-  "corpus_hash": "999440ae39e6d17e557f3a0c3d4482fc",
+  "count": 48,
+  "corpus_hash": "98345775880bed1fdead94efdc78dfcc",
   "built_from": "data/clean_kb.jsonl"
 }

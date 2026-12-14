@@ -32,6 +32,8 @@ INDEX_DIR = ROOT / "data" / "index"
 CACHE_DIR = ROOT / "data" / "cache" / "answers"
 LOG_DIR = ROOT / "data" / "logs"
 OUT_OF_SCOPE = "[OUT_OF_SCOPE]"
+PROMPT_VERSION = "3"      # part of the cache key: a prompt edit never serves an old answer
+SEMANTIC_THRESHOLD = 0.94
 
 SYSTEM = """You are the MLOps MENA community assistant. You answer from the passages given to you and nothing else.
 
@@ -110,9 +112,14 @@ class RagLLM:
         self._fallback_tried = False
 
     # ------------------------------------------------------------------ retrieval
-    def retrieve(self, question: str, k: int = 5, pool: int = 20) -> list[dict]:
+    def _embed_question(self, question: str) -> np.ndarray:
         vector = np.array(self.provider.embed([question]), dtype="float32")
         faiss.normalize_L2(vector)
+        return vector
+
+    def retrieve(self, question: str, k: int = 5, pool: int = 20,
+                 vector: np.ndarray | None = None) -> list[dict]:
+        vector = vector if vector is not None else self._embed_question(question)
         _, ids = self.index.search(vector, min(pool, len(self.chunks)))
         dense = [int(i) for i in ids[0] if i >= 0]
         scores = self.bm25.scores(tokenize(question))
@@ -132,7 +139,7 @@ class RagLLM:
 
     # ------------------------------------------------------------------- cache/logs
     def _cache_key(self, question: str, k: int) -> str:
-        raw = "|".join([self.provider.name, getattr(self.provider, "chat_model", ""),
+        raw = "|".join([PROMPT_VERSION, self.provider.name, getattr(self.provider, "chat_model", ""),
                         self.meta.get("embed_model", ""), self.meta.get("corpus_hash", ""),
                         str(k), question.strip().lower()])
         return hashlib.sha1(raw.encode("utf-8")).hexdigest()
@@ -148,6 +155,34 @@ class RagLLM:
 
     def _cache_put(self, key: str, payload: dict) -> None:
         (self.cache_dir / f"{key}.json").write_text(json.dumps(payload, ensure_ascii=False))
+
+    def _semantic_hit(self, vector: np.ndarray) -> dict | None:
+        path = self.cache_dir / "semantic.jsonl"
+        if not path.exists():
+            return None
+        rows = []
+        for line in path.read_text().splitlines():
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+        best, best_score = None, 0.0
+        for row in rows[-50:]:
+            score = float(np.dot(np.array(row["vec"], dtype="float32"), vector[0]))
+            if score > best_score:
+                best, best_score = row, score
+        if best is None or best_score < SEMANTIC_THRESHOLD:
+            return None
+        cached = self._cache_get(best["key"])
+        if cached:
+            cached["similarity"] = round(best_score, 3)
+            return cached
+        return None
+
+    def _semantic_put(self, question: str, vector: np.ndarray, key: str) -> None:
+        with (self.cache_dir / "semantic.jsonl").open("a") as fh:
+            fh.write(json.dumps({"q": question, "key": key,
+                                 "vec": [round(float(x), 6) for x in vector[0]]}, ensure_ascii=False) + "\n")
 
     def _log(self, record: dict) -> None:
         with self.log_path.open("a") as fh:
@@ -181,9 +216,40 @@ class RagLLM:
                 os.environ["PROVIDER"] = saved
         return self._fallback
 
+    # --------------------------------------------------------------- follow-ups
+    REFERENCE = re.compile(
+        r"\b(it|its|that|this|they|them|those|he|she|his|her|there)\b"
+        r"|سعره|سعرها|مدته|مدتها|بتاعه|بتاعتها|بتاعهم|ده|دي|دا|دول", re.I)
+
+    def standalone(self, question: str, history: list[str] | None = None) -> str:
+        """A short follow-up with a pronoun becomes a standalone question.
+        No history means no extra request."""
+        if not history:
+            return question
+        if not (len(question.split()) <= 6 or self.REFERENCE.search(question)):
+            return question
+        convo = "\n".join(f"- {h}" for h in history[-4:])
+        messages = [{"role": "system", "content":
+                     "Rewrite the follow-up question as one standalone question in the same language, "
+                     "using the conversation for the missing subject. Reply with the question only."},
+                    {"role": "user", "content": f"Conversation:\n{convo}\n\nFollow-up: {question}"}]
+        try:
+            rewritten = self.provider.chat(messages, max_tokens=80).strip()
+        except ProviderError:
+            return question
+        return rewritten or question
+
     # ------------------------------------------------------------------- answering
-    def answer(self, question: str, k: int = 5, max_tokens: int = 700, use_cache: bool = True) -> dict:
-        hits = self.retrieve(question, k=k)
+    def answer(self, question: str, k: int = 5, max_tokens: int = 700,
+               use_cache: bool = True, history: list[str] | None = None) -> dict:
+        question = self.standalone(question, history)
+        vector = self._embed_question(question)
+        if use_cache:
+            near = self._semantic_hit(vector)
+            if near:
+                near.update({"cached": True, "semantic": True, "question_used": question})
+                return near
+        hits = self.retrieve(question, k=k, vector=vector)
         passages = []
         for n, hit in enumerate(hits, start=1):
             c = hit["chunk"]
@@ -211,8 +277,14 @@ class RagLLM:
             text = (top["text"].split("\n")[0][:400]
                     + f"\n\n[{top['section']} — page {top['page']}]")
             detail = {**detail, "fallback": "extractive"}
-        refused = OUT_OF_SCOPE in text
+        # a refusal can be written without the marker: rule 6/7 push the model to
+        # answer what it can, so the state is read from the words as well
+        NO_ANSWER = re.compile(r"معرفش|لا أعرف|مش عارف|غير موجود|مش موجود|مفيش أي معلومة|"
+                               r"no such|not in the knowledge base|does not exist|isn't in the (?:data|knowledge)", re.I)
+        UNPUBLISHED = re.compile(r"غير منشور|غير معلن|مش منشور|not (?:yet )?published|not announced|"
+                                 r"no specific price|not given in the data", re.I)
         clean = text.replace(OUT_OF_SCOPE, "").strip()
+        refused = OUT_OF_SCOPE in text or (bool(NO_ANSWER.search(clean)) and not UNPUBLISHED.search(clean))
         clean, pages = self._map_citations(clean, hits)
         unverified = self._unverified_tokens(clean, passages)
         if unverified and not refused:
@@ -227,11 +299,12 @@ class RagLLM:
                 detail = detail2
         if refused:
             state = "out_of_scope"
-        elif re.search(r"غير منشور|غير معلن|مش منشور|not (?:yet )?published|not announced", clean, re.I):
+        elif UNPUBLISHED.search(clean):
             state = "unpublished"
         else:
             state = "answered"
         result = {"answer": clean, "refused": refused, "cited_pages": pages, "state": state,
+                  "question_used": question,
                   "sources": [{"section": h["chunk"]["section"], "page": h["chunk"]["page"],
                                "score": h["score"], "kind": h["chunk"]["kind"]} for h in hits],
                   "hits": hits, "provider": detail.get("provider", self.provider.name),
@@ -245,6 +318,7 @@ class RagLLM:
                    "cited_pages": pages, "refused": refused})
         if use_cache:
             self._cache_put(key, result)
+            self._semantic_put(question, vector, key)
         return result
 
     def _map_citations(self, text: str, hits: list[dict]) -> tuple[str, list[int]]:
