@@ -23,3 +23,6 @@ index/*.npy
 data/cache/
 data/logs/
 *.partial.jsonl
+
+# keep the example file tracked
+!.env.example

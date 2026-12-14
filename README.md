@@ -32,7 +32,7 @@ data/clean_kb.jsonl   (252 records: section_title, page_number, kind, text)
         ▼
 src/chunk.py ── section- and page-aware chunks (~250 tokens, tables kept whole)
         ▼
-clean/chunks.jsonl   (52 chunks)
+clean/chunks.jsonl   (48 chunks)
         │
         ├─ offline: scripts/build_index.py → embeddings via API → FAISS (per provider)
         │           data/index/faiss_<provider>.bin + chunks_<provider>.jsonl + meta_<provider>.json
@@ -94,7 +94,7 @@ Both index files are small (a few hundred KB) and committed, so the deployed app
 |---|---|---|
 | SovereignEG, Student plan | 0 EGP | **20 requests/minute across the organisation** on the included models (the API returns 429 and names the plan). One question = 2 requests (embedding + generation), so ≈10 questions/minute. |
 | Gemini free tier | 0 USD | per-model RPM/RPD limits, published by Google for the account tier; the app paces itself with `PROVIDER_MIN_INTERVAL` and falls back to the other provider on 429 |
-| FAISS index | 0 | flat index, 52 vectors, in the repo |
+| FAISS index | 0 | flat index, 48 vectors, in the repo |
 | hosting | 0 | Streamlit Community Cloud, CPU only |
 | local model | none | query embedding comes from the API |
 
