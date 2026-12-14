@@ -1,0 +1,8 @@
+{
+  "set": "holdout15.jsonl",
+  "n": 17,
+  "pass": 14,
+  "avg_latency_s": 28.9,
+  "model": "SovereignEG/Qwen3.8-27B-FP8",
+  "embed": "SovereignEG/embeddinggemma-300m"
+}
