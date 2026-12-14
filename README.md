@@ -7,6 +7,15 @@ A retrieval-augmented assistant that answers questions about the MLOps MENA comm
 
 Both branches are measured on the same question sets; the tables below come from real runs, not estimates.
 
+## Branches
+
+| branch | what it is | needs a key |
+|---|---|---|
+| `main` (this branch) | hybrid retrieval + LLM answer with citations | yes (SovereignEG or Gemini) |
+| `no-llm` | same corpus, same chunks, extractive answer only | no |
+
+Same questions, both branches: no-LLM scores 25/30 · 5/17 · 1/5 · 4/10 on questions30, holdout15, traps5 and blind10; the LLM numbers are in the table below. The `no-llm` branch's README carries the comparison from its side.
+
 ## Architecture
 
 ```
@@ -64,6 +73,8 @@ streamlit run app.py
 | `GEMINI_EMBED_MODEL` | `gemini-embedding-001` | 3072-dim embeddings |
 | `GEMINI_CHAT_MODEL` | `gemini-flash-lite-latest` | chat model (`gemini-flash-latest` timed out on the key we tested; `gemini-2.0-flash` is retired with a 404) |
 | `PROVIDER_MIN_INTERVAL` | `4.0` | seconds between provider requests (client-side pacing) |
+
+Copy `.env.example` to `.env` and fill one provider; `.env` is git-ignored.
 
 No secret lives in this repo. Streamlit Community Cloud reads them from **Secrets**; locally they are environment variables. `.env` and `.vault/` are git-ignored.
 
@@ -193,3 +204,9 @@ Reading the traps column: strict means the answer refuses and names a community 
 | 28 | en | Which roadmap should I follow if I already work in MLOps? | the Seniors roadmap | — | PASS |
 | 29 | en | Who won the Champions League final? | out of scope | — | PASS |
 | 30 | en | What is the best pizza place in Cairo? | out of scope | — | PASS |
+
+## Links
+
+- Repository: https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG
+- Deployed demo: https://abdulmunem-medhat-mlops-rag-h5inzipxgtj6meilnuvyz4.streamlit.app/
+- Cleaning report: `reports/clean_kb_report.md`
