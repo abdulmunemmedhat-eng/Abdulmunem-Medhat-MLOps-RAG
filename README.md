@@ -1,6 +1,6 @@
 # MLOps MENA RAG Assistant — no-LLM branch (bonus)
 
-The same retrieval pipeline as `main`, with **no language model**: the answer is the best
+The same corpus and chunks as `main`, with a different retrieval stack (lexical BM25F + char n-gram + static sentence vectors, where `main` runs FAISS dense + BM25F) and **no language model**: the answer is the best
 sentence from the best passage, quoted with its section and page. No API key, no model
 download, no cost. This branch is the comparison baseline for the LLM version.
 
