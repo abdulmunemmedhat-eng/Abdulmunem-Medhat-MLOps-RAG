@@ -18,3 +18,8 @@ index/*.npy
 
 # os
 .DS_Store
+
+# runtime state
+data/cache/
+data/logs/
+*.partial.jsonl
