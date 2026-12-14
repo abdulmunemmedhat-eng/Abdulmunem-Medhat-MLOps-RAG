@@ -169,41 +169,46 @@ Reading the traps column: strict means the answer refuses and names a community 
 | Recall@1 (answerable) | 5/7 | — |
 | Recall@5 (answerable) | 7/7 | — |
 
+## Cleaning, in one paragraph
 
-### 30-question set, both branches (4 of them out of scope)
+`scripts/clean_kb.py` compares three extractors (pdftotext, PyMuPDF, pdfplumber), keeps the text
+layer for Latin and uses masked Tesseract `ara` for the Arabic the layer mangles (2.58 → 4.73
+letters per word, 34% → 3% single-letter words), drops cookies, disclaimers, Lorem ipsum and page
+furniture, unifies 30 dates to ISO, converts Arabic-Indic digits, repairs reversed RTL parentheses,
+re-pairs the shuffled FAQ into 10 question/answer pairs, drops Appendix A and C and the superseded
+team version, removes 15 duplicate rows while keeping rows that exist nowhere else, and fixes one
+column shift in the statistics table plus numbers glued to Arabic words. Every rule and every row
+it touched is logged in `reports/clean_kb_report.md`.
 
-| # | language | question | expected | no-LLM | LLM |
-|---|---|---|---|---|---|
-| 1 | ar-eg | المجتمع فيه كام مهندس على الواتساب؟ | 4000+ engineers on WhatsApp | — | PASS |
-| 2 | ar-eg | الكتاب اللي بيقروه مين كاتبه؟ | Designing Machine Learning Systems by Chip Huyen | — | PASS |
-| 3 | ar-eg | الفلوس بترجع على نفس وسيلة الدفع في كام يوم؟ | within 14 days of the request | — | FAIL |
-| 4 | ar-eg | كورس الـLLMOps بكام؟ | 5000 EGP | — | PASS |
-| 5 | ar-eg | تسجيلات الكورسات المدفوعة بتتخزن فين؟ | private Google Drive folder | — | PASS |
-| 6 | ar-eg | كورس MLOps Practitioner فيه كام فيديو؟ | 12 video lessons | — | PASS |
-| 7 | ar-eg | الشهادة بتطلع بأي لغة؟ | certificates are issued in English only | — | FAIL |
-| 8 | ar-eg | مين اللي بيدرّس كورس MLOps Practitioner؟ | Aya Nasser Salama | — | PASS |
-| 9 | ar-eg | فيه كام تول جايد في الموقع؟ | 89 tool guides | — | FAIL |
-| 10 | ar-eg | رودماب Basic MLOps Engineer بياخد قد ايه؟ | 6-9 months, 10-15 hours/week | — | FAIL |
-| 11 | ar-eg | لو أنا شغال DevOps وعايز أدخل MLOps أبدأ منين؟ | DevOps to MLOps Transition roadmap | — | PASS |
-| 12 | ar-eg | الكونسلتيشن متاح دلوقتي ولا لأ؟ | no experts available for booking right now | — | PASS |
-| 13 | ar-eg | المجتمع بيقدم للشركات خدمات ايه؟ | talent outsourcing, training, project delivery, consultation | — | FAIL |
-| 14 | ar-eg | بكام الآيفون 16 في مصر؟ | out of scope | — | PASS |
-| 15 | ar-eg | مين أحسن دكتور أسنان في القاهرة؟ | out of scope | — | PASS |
-| 16 | en | What is the tagline of the MLOps MENA Academy? | Learn to ship ML and AI systems that hold up in production | — | PASS |
-| 17 | en | How many tools do the student guides cover? | 89 tools | — | PASS |
-| 18 | en | How many videos are in the MLOps Practitioner course? | 12 video lessons | — | PASS |
-| 19 | en | What score do I need on each session quiz to get the certificate? | 80% or higher | — | PASS |
-| 20 | en | How long do paid course recordings stay on YouTube? | only the first session stays, the rest are removed 48 hours  | — | FAIL |
-| 21 | en | How do I pay for a paid course after I am accepted? | InstaPay or Vodafone Cash | — | PASS |
-| 22 | en | Who are the partners of MLOps MENA? | Zomra, DevisionX and DataCamp | — | PASS |
-| 23 | en | How many free resources are in the roadmaps? | 322 | — | PASS |
-| 24 | en | Which free live course does Sameh Amin teach? | AI Architecture Design, 6 live sessions | — | PASS |
-| 25 | en | Where can I verify a certificate? | academy.mlopsmena.com/en/verify-certificate | — | PASS |
-| 26 | en | Do I need an ML background to join the community? | Not for the community or the roadmaps | — | FAIL |
-| 27 | en | How early must I cancel a consultation to get a full refund? | at least 24 hours before the call | — | PASS |
-| 28 | en | Which roadmap should I follow if I already work in MLOps? | the Seniors roadmap | — | PASS |
-| 29 | en | Who won the Champions League final? | out of scope | — | PASS |
-| 30 | en | What is the best pizza place in Cairo? | out of scope | — | PASS |
+## Deployment
+
+Streamlit Community Cloud, branch `main`, `app.py`, CPU only. Put the provider key in **Secrets**
+(`SOVEREIGN_API_KEY`, or `GEMINI_API_KEY`); the app copies Secrets into the environment at start-up.
+`requirements.txt` includes `faiss-cpu`. Without any key the app answers extractively, so the demo
+never shows a blank page.
+
+## Known limitations
+
+- **Retrieval misses** (`t07`, `t09`): the expected page never reaches the top 5, so no answer can be right. Documented, not tuned per question.
+- **One refusal on an answerable question** (`t03`, refund timing): the page is retrieved but the passage lacks the number, so the model refuses instead of guessing.
+- **Trap without a channel** (`z01`): the answer is correct under rule 2a ("the course exists, its price is not published") but names no community channel, so it fails the strict trap definition.
+- **OCR residue in the source**: a few short Arabic table cells are still garbled (`شهونر ساعة`, `طالت`) and one founder row keeps reversed parentheses; the text is quoted as it appears in the file.
+- **Provider keys rotate**: both keys used during development were revoked or hit their daily quota, so the LLM numbers below were produced with the keys available at the time and are labelled with their provider.
+
+## Repo layout
+
+```
+scripts/clean_kb.py      PDF -> data/clean_kb.jsonl (+ reports/clean_kb_report.md)
+src/chunk.py             chunks with section + page
+scripts/build_index.py   embeddings -> FAISS, one file per provider
+src/rag.py               no-LLM retriever (BM25F + static e5 vectors)
+src/rag_llm.py           hybrid retriever + LLM answer with code-mapped citations
+src/providers.py         SovereignEG / Gemini behind environment variables
+src/ui.py                answer-state and source-row helpers
+app.py                   Streamlit UI: answer card, sources, suggested questions
+eval/                    question sets, runner, grading rules
+data/index/              committed indexes (FAISS per provider + static vectors)
+```
 
 ## Links
 
