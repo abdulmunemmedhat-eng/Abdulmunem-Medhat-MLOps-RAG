@@ -1,8 +1,0 @@
-{
-  "set": "traps5.jsonl",
-  "n": 5,
-  "pass": 2,
-  "avg_latency_s": 28.2,
-  "model": "SovereignEG/Qwen3.8-27B-FP8",
-  "embed": "SovereignEG/embeddinggemma-300m"
-}

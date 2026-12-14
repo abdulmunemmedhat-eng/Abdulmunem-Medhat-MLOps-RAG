@@ -1,9 +1,0 @@
-# LLM evaluation - 2/5 passed
-
-| id | lang | question | expected | answer | cited | pass |
-|---|---|---|---|---|---|---|
-| z01 | en | How much does the Kubernetes Mastery course cost on the academy? | no published price | The Kubernetes Mastery course is listed as **paid** and **"coming soon"** on the academy, so its price is not yet published in the data [6. Courses — page 10]. No specific EGP amount is given for it anywhere in the passages. /  / [6. Course | [10] (exp []) | FAIL |
-| z02 | ar-eg | مين اللي بيدير صفحة المجتمع على تيك توك؟ | no named person for TikTok | معرفش، مفيش أي ذكر لصفحة تيك توك في البيانات المتاحة. للتواصل مع المجتمع أو لأي استفسار، تقدر تستخدم القنوات الرسمية: WhatsApp، Discord، Telegram، أو تراسل على hello@mlopsmena.com [1. About the community / عن المجتمع — page 2]. | [2] (exp []) | PASS |
-| z03 | en | What is the refund policy for the Telegram community subscription? | no subscription exists | There is no "Telegram community subscription" in the knowledge base. The Telegram community is a free channel, and all community content (sessions, roadmaps, articles, guides, support) is never paywalled [1. About the community / عن المجتمع | [2, 17] (exp []) | FAIL |
-| z04 | ar-eg | كام واحد اتخرج من كورس الـ FDE؟ | no graduation numbers published | المعلومة دي مش موجودة في البيانات المتاحة عن كورس الـ FDE؛ الملف بيقول إن التقديم مفتوح والسعر 5000 ج.م والمدة 6 أسابيع، لكن مفيش رقم لعدد المتخرجين [6. Courses — page 10][6. Courses (catalog, December 2026) — page 9]. لو عايز تفاصيل أكتر،  | [10, 9] (exp []) | PASS |
-| z05 | en | Which university accredits the MLOps MENA certificate? | no accreditation body | The passages don't mention any university accreditating the MLOps MENA certificate. What the file does say is that certificates are PDF files with a public verification page at academy.mlopsmena.com/en/verify-certificate, issued in English  | [8, 16] (exp []) | FAIL |

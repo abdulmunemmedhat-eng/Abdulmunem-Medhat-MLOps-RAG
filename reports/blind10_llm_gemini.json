@@ -1,8 +1,0 @@
-{
-  "set": "blind10.jsonl",
-  "n": 10,
-  "pass": 7,
-  "avg_latency_s": 1.4,
-  "model": "gemini-flash-lite-latest",
-  "embed": "gemini-embedding-001"
-}
