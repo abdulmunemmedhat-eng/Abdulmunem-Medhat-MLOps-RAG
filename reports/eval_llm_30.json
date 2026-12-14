@@ -1,8 +1,8 @@
 {
   "set": "questions30.jsonl",
   "n": 30,
-  "pass": 23,
-  "avg_latency_s": 22.6,
+  "pass": 25,
+  "avg_latency_s": 31.1,
   "model": "SovereignEG/Qwen3.8-27B-FP8",
   "embed": "SovereignEG/embeddinggemma-300m"
 }

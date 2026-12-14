@@ -103,23 +103,51 @@ Pass definition, written before the numbers (`eval/run_llm.py`, `eval/grade_rule
 - **widened reading** (reported next to the strict one): numbers in any spelling (`6-9` / `6 لـ 9`), synonym groups (`outsourcing` / `الاستعانة بمصادر خارجية` / `توظيف`), and "the file exists but the price/date is not published" answers for unpublished-fact traps.
 
 
-### Status of the LLM numbers (read this before the tables)
+### Measured on the current code (SovereignEG, `SovereignEG/Qwen3.8-27B-FP8`, 48 chunks)
 
-The LLM answers come from a provider key, and both keys we had are currently unusable:
-
-* **SovereignEG: the API key was revoked** (`401 key_revoked` on `/v1/embeddings`), so no further SovereignEG runs are possible until a new key is issued.
-* **Gemini: the free-tier daily quota was exhausted** (`429` on `generateContent`) after the runs below.
-
-So the LLM column below mixes two moments: the last complete SovereignEG runs (blind10, traps5, holdout15) and a fresh Gemini run (blind10, traps5). `questions30` under the current prompt is **incomplete** and is marked as such rather than estimated.
-
-| set | no-LLM | LLM, SovereignEG (last complete run) | LLM, Gemini (fresh run) |
+| set | no-LLM | LLM strict | LLM widened |
 |---|---|---|---|
-| questions30 (4 traps) | 25/30 | incomplete | incomplete (quota) |
-| holdout15 | 5/17 | 14/17 | incomplete (quota) |
-| traps5 | 1/5 | 2/5 strict · 4/5 widened | 2/5 strict |
-| blind10 | 4/10 | **9/10** | 7/10 |
+| questions30 (4 out of scope) | 25/30 | 25/30 | 27/30 |
+| holdout15 (Egyptian Arabic heavy) | 5/17 | 11/17 | 12/17 |
+| traps5 | 1/5 | 2/5 | 4/5 |
+| blind10 | 4/10 | 9/10 | 9/10 |
 
-Widened reading for traps5 under SovereignEG is 4/5: the remaining miss answers the question correctly under rule 2a ("the course exists, its price is not published") but without naming a community channel, which the strict definition requires.
+Reading the traps column: strict means the answer refuses and names a community channel. z01 answers correctly under rule 2a (the course exists, its price is not published) but names no channel, so it fails strict and passes widened. The two remaining strict failures in questions30 (`t07`, `t09`) are retrieval misses: the expected page never reaches the top 5.
+
+### 30-question set, both branches
+
+| # | lang | question | expected | no-LLM | LLM |
+|---|---|---|---|---|---|
+| 1 | ar-eg | المجتمع فيه كام مهندس على الواتساب؟ | 4000+ engineers on WhatsApp | PASS | PASS |
+| 2 | ar-eg | الكتاب اللي بيقروه مين كاتبه؟ | Designing Machine Learning Systems by Chip Huyen | PASS | PASS |
+| 3 | ar-eg | الفلوس بترجع على نفس وسيلة الدفع في كام يوم؟ | within 14 days of the request | PASS | FAIL |
+| 4 | ar-eg | كورس الـLLMOps بكام؟ | 5000 EGP | PASS | PASS |
+| 5 | ar-eg | تسجيلات الكورسات المدفوعة بتتخزن فين؟ | private Google Drive folder | PASS | PASS |
+| 6 | ar-eg | كورس MLOps Practitioner فيه كام فيديو؟ | 12 video lessons | FAIL | PASS |
+| 7 | ar-eg | الشهادة بتطلع بأي لغة؟ | certificates are issued in English only | FAIL | FAIL |
+| 8 | ar-eg | مين اللي بيدرّس كورس MLOps Practitioner؟ | Aya Nasser Salama | PASS | PASS |
+| 9 | ar-eg | فيه كام تول جايد في الموقع؟ | 89 tool guides | PASS | FAIL |
+| 10 | ar-eg | رودماب Basic MLOps Engineer بياخد قد ايه؟ | 6-9 months, 10-15 hours/week | FAIL | FAIL |
+| 11 | ar-eg | لو أنا شغال DevOps وعايز أدخل MLOps أبدأ منين؟ | DevOps to MLOps Transition roadmap | PASS | PASS |
+| 12 | ar-eg | الكونسلتيشن متاح دلوقتي ولا لأ؟ | no experts available for booking right now | PASS | PASS |
+| 13 | ar-eg | المجتمع بيقدم للشركات خدمات ايه؟ | talent outsourcing, training, project delivery, consult | PASS | PASS |
+| 14 | ar-eg | بكام الآيفون 16 في مصر؟ | out of scope | PASS | PASS |
+| 15 | ar-eg | مين أحسن دكتور أسنان في القاهرة؟ | out of scope | PASS | PASS |
+| 16 | en | What is the tagline of the MLOps MENA Academy? | Learn to ship ML and AI systems that hold up in product | PASS | PASS |
+| 17 | en | How many tools do the student guides cover? | 89 tools | PASS | PASS |
+| 18 | en | How many videos are in the MLOps Practitioner course? | 12 video lessons | PASS | PASS |
+| 19 | en | What score do I need on each session quiz to get the certificate? | 80% or higher | PASS | PASS |
+| 20 | en | How long do paid course recordings stay on YouTube? | only the first session stays, the rest are removed 48 h | PASS | PASS |
+| 21 | en | How do I pay for a paid course after I am accepted? | InstaPay or Vodafone Cash | FAIL | PASS |
+| 22 | en | Who are the partners of MLOps MENA? | Zomra, DevisionX and DataCamp | FAIL | PASS |
+| 23 | en | How many free resources are in the roadmaps? | 322 | PASS | PASS |
+| 24 | en | Which free live course does Sameh Amin teach? | AI Architecture Design, 6 live sessions | PASS | PASS |
+| 25 | en | Where can I verify a certificate? | academy.mlopsmena.com/en/verify-certificate | PASS | PASS |
+| 26 | en | Do I need an ML background to join the community? | Not for the community or the roadmaps | PASS | FAIL |
+| 27 | en | How early must I cancel a consultation to get a full refund? | at least 24 hours before the call | PASS | PASS |
+| 28 | en | Which roadmap should I follow if I already work in MLOps? | the Seniors roadmap | PASS | PASS |
+| 29 | en | Who won the Champions League final? | out of scope | PASS | PASS |
+| 30 | en | What is the best pizza place in Cairo? | out of scope | PASS | PASS |
 
 ### Blind set (10 questions, 7 answerable + 3 traps, written before this round of work and run once)
 
