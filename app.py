@@ -25,6 +25,47 @@ from src.ui import STATE_STYLE, detect_state, sources_line
 st.set_page_config(page_title="MLOps MENA assistant", page_icon="🤖", layout="centered")
 
 
+ENV_KEYS = ["PROVIDER", "SOVEREIGN_API_KEY", "SOVEREIGN_BASE_URL", "SOVEREIGN_EMBED_MODEL",
+            "SOVEREIGN_CHAT_MODEL", "GEMINI_API_KEY", "GEMINI_EMBED_MODEL", "GEMINI_CHAT_MODEL"]
+
+
+def _clean(value) -> str:
+    """Secrets are pasted by hand: strip spaces, newlines and wrapping quotes."""
+    if value is None:
+        return ""
+    return str(value).strip().strip('"').strip("'").strip()
+
+
+def load_secrets() -> dict:
+    """Copy Streamlit Secrets into os.environ, where providers.py looks.
+
+    Streamlit exposes secrets through st.secrets, not the process environment, so
+    without this bridge a key saved in Secrets is invisible to the app.
+    """
+    found = {}
+    flat = {}
+    try:
+        secrets = st.secrets            # raises StreamlitSecretNotFoundError on .keys()
+        for key in list(secrets.keys()):
+            value = secrets[key]
+            if isinstance(value, dict):  # [section] tables in secrets.toml
+                for inner_key, inner in value.items():
+                    flat[inner_key] = inner
+            else:
+                flat[key] = value
+    except Exception:                    # no secrets configured: environment only
+        flat = {}
+    for key in ENV_KEYS:
+        value = _clean(flat.get(key, ""))
+        if value:
+            os.environ[key] = value
+            found[key] = "set"
+    return found
+
+
+SECRETS_SEEN = load_secrets()
+
+
 @st.cache_resource(show_spinner=False)
 def get_rag() -> Rag:
     return Rag(use_dense=False, use_static_vectors=True)
@@ -40,7 +81,7 @@ def get_llm():
         from src.rag_llm import RagLLM
         return RagLLM()
     except Exception as exc:                      # noqa: BLE001 - fall back, never crash
-        st.session_state["llm_error"] = str(exc)
+        st.session_state["llm_error"] = f"{type(exc).__name__}: {exc}"
         return None
 
 
@@ -91,27 +132,51 @@ def _direction(text: str) -> str:
     return "rtl" if re.search(r"[\u0600-\u06FF]", text) else "ltr"
 
 
+CITATION = re.compile(r"\[([^\[\]]{2,120}?—\s*page\s*\d+)\]|\[([^\[\]]{2,120}?—\s*صفحة\s*\d+)\]")
+
+
+def split_citations(text: str) -> tuple[str, list[str]]:
+    """Pull [section — page N] out of the prose so the browser cannot reorder it."""
+    found = []
+
+    def take(match):
+        found.append((match.group(1) or match.group(2)).strip())
+        return " "
+
+    prose = CITATION.sub(take, text)
+    return re.sub(r"[ \t]{2,}", " ", prose).strip(), found
+
+
 def render_card(answer: str, state: str, arabic: bool, sources: list[dict],
                 passage: str = "", mode: str = "") -> None:
     """Answer card: a coloured edge and label per state, then the sources."""
     style = STATE_STYLE.get(state, STATE_STYLE["answered"])
     label = style["ar"] if arabic else style["en"]
+    prose, citations = split_citations(answer or "")
     align = "right" if arabic else "left"
     st.markdown(
         f'<div dir="{"rtl" if arabic else "ltr"}" style="background:{style["bg"]};'
         f'border-{"right" if arabic else "left"}:4px solid {style["border"]};'
         f'padding:12px 14px;border-radius:8px;text-align: {align};margin-bottom:6px">'
-        f'<div style="font-size:0.78rem;color:{style["border"]};font-weight:600;'
+        f'<div style="font-size:0.78rem;color:{style["ink"]};font-weight:700;'
         f'margin-bottom:6px">{html.escape(label)}</div>'
-        f'<div style="font-size:1.05rem;line-height:1.9;white-space:pre-wrap">'
-        f'{html.escape(answer)}</div></div>', unsafe_allow_html=True)
+        f'<div style="font-size:1.05rem;line-height:1.95;color:#111827;'
+        f'white-space:pre-wrap;unicode-bidi:isolate;text-align:start">'
+        f'{html.escape(prose)}</div>'
+        + "".join(
+            f'<div dir="ltr" style="font-size:0.9rem;color:{style["ink"]};text-align:left;'
+            f'margin-top:4px;unicode-bidi:isolate">↳ {html.escape(c)}</div>'
+            for c in citations)
+        + "</div>", unsafe_allow_html=True)
     if sources:
-        line = sources_line(sources, arabic)
+        head = AR["sources"] if arabic else EN["sources"]
+        rows = "".join(
+            f'<div dir="auto" style="unicode-bidi:isolate">{html.escape(sources_line([src], arabic))}</div>'
+            for src in sources[:3])
         st.markdown(
-            f'<div dir="{"rtl" if arabic else "ltr"}" style="color:#4b5563;font-size:0.88rem;'
-            f'text-align:{align};margin-bottom:4px">'
-            f'{(AR["sources"] if arabic else EN["sources"])}: {html.escape(line)}</div>',
-            unsafe_allow_html=True)
+            f'<div dir="{"rtl" if arabic else "ltr"}" style="color:#374151;font-size:0.9rem;'
+            f'text-align:{align};margin-bottom:4px">{head}'
+            f'<div style="margin-top:2px">{rows}</div></div>', unsafe_allow_html=True)
     if passage:
         with st.expander(AR["passage"] if arabic else EN["passage"]):
             st.markdown(f'<div dir="auto" style="line-height:1.8">{html.escape(passage[:1200])}</div>',
@@ -133,6 +198,10 @@ with st.sidebar:
     else:
         st.markdown(f'<div dir="rtl" style="font-size:0.78rem;color:#6b7280;text-align:right">'
                     f'{AR["extractive"]}</div>', unsafe_allow_html=True)
+        with st.expander("ليه الاستخراجي؟"):
+            st.code("secrets seen: " + (", ".join(SECRETS_SEEN) or "none")
+                    + "\nllm error: " + st.session_state.get("llm_error", "no key configured"))
+            st.caption("المتغيرات المقروءة: SOVEREIGN_API_KEY أو GEMINI_API_KEY (وPROVIDER اختياري).")
     if st.button(AR["clear"], use_container_width=True):
         st.session_state.messages = []
         st.rerun()

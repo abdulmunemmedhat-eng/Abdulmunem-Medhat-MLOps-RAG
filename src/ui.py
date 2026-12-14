@@ -21,10 +21,13 @@ def detect_state(answer: str, refused: bool) -> str:
 
 
 STATE_STYLE = {
-    "answered": {"bg": "#f0fdf4", "border": "#16a34a", "ar": "من الملف", "en": "from the file"},
-    "unpublished": {"bg": "#fffbeb", "border": "#d97706", "ar": "غير منشور في البيانات",
+    "answered": {"bg": "#f0fdf4", "border": "#15803d", "ink": "#14532d",
+                 "ar": "من الملف", "en": "from the file"},
+    "unpublished": {"bg": "#fffbeb", "border": "#b45309", "ink": "#78350f",
+                    "ar": "غير منشور في البيانات",
                     "en": "not published in the data"},
-    "out_of_scope": {"bg": "#f3f4f6", "border": "#6b7280", "ar": "برّه نطاق الملف",
+    "out_of_scope": {"bg": "#f3f4f6", "border": "#4b5563", "ink": "#1f2937",
+                     "ar": "برّه نطاق الملف",
                      "en": "outside the knowledge base"},
 }
 

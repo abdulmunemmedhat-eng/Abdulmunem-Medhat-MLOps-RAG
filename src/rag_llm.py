@@ -189,7 +189,11 @@ class RagLLM:
         return None
 
     def _semantic_put(self, question: str, vector: np.ndarray, key: str) -> None:
-        with (self.cache_dir / "semantic.jsonl").open("a") as fh:
+        path = self.cache_dir / "semantic.jsonl"
+        if path.exists():                       # cap the memory at the last 200 questions
+            rows = [l for l in path.read_text().splitlines() if l.strip()][-199:]
+            path.write_text("\n".join(rows) + ("\n" if rows else ""))
+        with path.open("a") as fh:
             fh.write(json.dumps({"q": question, "key": key, "lang": self._lang(question),
                                  "dim": int(vector.shape[1]), "model": self.provider.embed_model,
                                  "vec": [round(float(x), 6) for x in vector[0]]}, ensure_ascii=False) + "\n")
@@ -242,7 +246,9 @@ class RagLLM:
         messages = [{"role": "system", "content":
                      "Rewrite a follow-up question as one standalone question in the same language as the "
                      "follow-up, replacing pronouns with what they refer to. Reply with the question only, "
-                     "no quotes, no explanation.\n"
+                     "no quotes, no explanation. If the follow-up is already standalone, or it changes the "
+                     "subject completely, return it unchanged: never glue the previous topic onto a new "
+                     "one (after a question about the FDE course, \"ومين الشركاء؟\" stays \"ومين الشركاء؟\").\n"
                      "Example:\nConversation:\n- كورس MLOps Practitioner بكام؟\n"
                      "Follow-up: ومدته قد إيه؟\nAnswer: مدة كورس MLOps Practitioner قد إيه؟"},
                     {"role": "user", "content": f"Conversation:\n{convo}\n\nFollow-up: {question}"}]
@@ -333,7 +339,7 @@ class RagLLM:
                    "reasoning_chars": detail.get("reasoning_chars", 0),
                    "empty": not text.strip(), "fallback": result["fallback"],
                    "cited_pages": pages, "refused": refused})
-        if use_cache:
+        if use_cache and clean.strip() and not result.get("fallback"):
             self._cache_put(key, result)
             self._semantic_put(question, vector, key)
         return result
