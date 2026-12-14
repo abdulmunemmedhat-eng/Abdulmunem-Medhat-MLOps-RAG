@@ -1,25 +1,45 @@
-# Deploy on Streamlit Community Cloud (for me, not for the user)
+# Deploy on Streamlit Community Cloud
 
-Prerequisites, all already in the repo: `app.py`, `requirements.txt`, `clean/chunks.jsonl`,
-`data/index/{chunks,sentences}.npy`. No secret is needed - the app runs extractive with the
-precomputed vectors.
+The app runs in two modes, and the difference is only whether a provider key is present:
 
-1. Open https://share.streamlit.io and sign in with GitHub (the `abdulmunemmedhat-eng` account).
-2. "Create app" -> "Deploy a public app from GitHub".
-3. Repository: `abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG`
-   Branch: `main`
-   Main file path: `app.py`
-4. Optional: set the app URL subdomain, e.g. `mlops-mena-rag`.
-5. "Deploy". First build takes a couple of minutes (it installs streamlit + numpy only).
-6. Do **not** add any secret under "Advanced settings": the app needs none, and the
-   SovereignEG key must never be stored in a public app's secrets.
-7. After it is live, open the URL in a private window (no GitHub login) to confirm the
-   graders can reach it, and keep the URL for the submission form.
+| mode | what it needs | what the user sees |
+|---|---|---|
+| **extractive** (default, no key) | nothing secret; `data/index/` committed | the best passage quoted with its section and page |
+| **LLM** | `SOVEREIGN_API_KEY` (or `GEMINI_API_KEY`) in **Secrets** | a written answer in the question's language, with code-mapped citations |
 
-If a rebuild is needed after a push: the app redeploys automatically from `main`.
+Both modes use the same corpus and chunks. The sidebar names the mode: `sovereigneg · SovereignEG/Qwen3.8-27B-FP8`, or `إجابة استخراجية (بدون مفتاح)`.
 
-Troubleshooting:
-- `ModuleNotFoundError: src` -> the main file path must be `app.py` at the repo root.
-- `vector files do not match the corpus` -> `clean/chunks.jsonl` changed without rebuilding
-  the vectors: run `python tools_build_vectors.py` locally and push `data/index/`.
-- Slow first load -> check the build log; only `streamlit` and `numpy` should install.
+## Steps
+
+1. Open https://share.streamlit.io and sign in with GitHub (`abdulmunemmedhat-eng`).
+2. "Create app" → "Deploy a public app from GitHub".
+3. Repository `abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG`, branch `main`, main file path `app.py`.
+4. Optional: pick the subdomain, e.g. `mlops-mena-rag`.
+5. "Deploy". The first build installs `streamlit`, `numpy` and `faiss-cpu` (a couple of minutes).
+6. For the LLM mode, open **Advanced settings → Secrets** and add one line:
+
+   ```toml
+   SOVEREIGN_API_KEY = "..."
+   ```
+
+   The app copies Secrets into the environment at start-up (`load_secrets()` in `app.py`), strips
+   quotes and whitespace, and reads `SOVEREIGN_API_KEY`, `SOVEREIGN_BASE_URL`, `SOVEREIGN_EMBED_MODEL`,
+   `SOVEREIGN_CHAT_MODEL`, `GEMINI_API_KEY`, `GEMINI_EMBED_MODEL`, `GEMINI_CHAT_MODEL`, `PROVIDER`.
+   A key pasted with quotes or a trailing newline is handled.
+7. Leave Secrets empty to stay in extractive mode. If a key is set but the provider call fails,
+   the sidebar's **«ليه الاستخراجي؟»** expander shows which secret names were seen and the exact
+   exception, and the app still answers extractively instead of showing a blank page.
+8. After it is live, open the URL in a private window (no GitHub login) to confirm a grader can
+   reach it, and keep the URL for the submission form.
+
+Rebuilds happen automatically on every push to `main`.
+
+## Troubleshooting
+
+- `ModuleNotFoundError: src` → main file path must be `app.py` at the repo root.
+- `ModuleNotFoundError: faiss` → `requirements.txt` must include `faiss-cpu`.
+- `no index for provider 'gemini'` → build it: `PROVIDER=gemini python3 scripts/build_index.py`.
+- `vector files do not match the corpus` → `clean/chunks.jsonl` changed without rebuilding:
+  run `python3 tools_build_vectors.py` and push `data/index/`.
+- 429 from the provider → the Student plan allows 20 requests/minute; the client paces itself
+  (`PROVIDER_MIN_INTERVAL`) and falls back to the other provider when its key is present.

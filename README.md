@@ -12,9 +12,9 @@ Both branches are measured on the same question sets; the tables below come from
 | branch | what it is | needs a key |
 |---|---|---|
 | `main` (this branch) | hybrid retrieval + LLM answer with citations | yes (SovereignEG or Gemini) |
-| `no-llm` | same corpus, same chunks, extractive answer only | no |
+| `no-llm` | same corpus, same chunks, same BM25F; **dense retrieval differs** (local e5-small, 384 dims, instead of the API's embeddinggemma, 768), extractive answer only | no |
 
-Same questions, both branches: no-LLM scores 25/30 · 5/17 · 1/5 · 4/10 on questions30, holdout15, traps5 and blind10; the LLM numbers are in the table below. The `no-llm` branch's README carries the comparison from its side.
+Same questions, both branches (the dense channel differs, so this compares two systems, not one system with a switch): no-LLM scores 25/30 · 5/17 · 1/5 · 4/10 on questions30, holdout15, traps5 and blind10; the LLM numbers are in the table below. The `no-llm` branch's README carries the comparison from its side.
 
 ## Architecture
 
@@ -97,6 +97,7 @@ Both index files are small (a few hundred KB) and committed, so the deployed app
 | FAISS index | 0 | flat index, 48 vectors, in the repo |
 | hosting | 0 | Streamlit Community Cloud, CPU only |
 | local model | none | query embedding comes from the API |
+| **total monthly cost** | **$0** | free tiers only, no paid plan |
 
 Protection built for the demo:
 
@@ -119,46 +120,48 @@ Pass definition, written before the numbers (`eval/run_llm.py`, `eval/grade_rule
 | set | no-LLM | LLM strict | LLM widened |
 |---|---|---|---|
 | questions30 (4 out of scope) | 25/30 | 25/30 | 27/30 |
-| holdout15 (Egyptian Arabic heavy) | 5/17 | 11/17 | 12/17 |
-| traps5 | 1/5 | 2/5 | 4/5 |
+| holdout (17 questions, Egyptian Arabic heavy) | 5/17 | 11/17 | 12/17 |
+| traps (5 questions) | 1/5 | 2/5 | 4/5 |
 | blind10 | 4/10 | 9/10 | 9/10 |
 
 Reading the traps column: strict means the answer refuses and names a community channel. z01 answers correctly under rule 2a (the course exists, its price is not published) but names no channel, so it fails strict and passes widened. The two remaining strict failures in questions30 (`t07`, `t09`) are retrieval misses: the expected page never reaches the top 5.
 
 ### 30-question set, both branches
 
-| # | lang | question | expected | no-LLM | LLM |
-|---|---|---|---|---|---|
-| 1 | ar-eg | المجتمع فيه كام مهندس على الواتساب؟ | 4000+ engineers on WhatsApp | PASS | PASS |
-| 2 | ar-eg | الكتاب اللي بيقروه مين كاتبه؟ | Designing Machine Learning Systems by Chip Huyen | PASS | PASS |
-| 3 | ar-eg | الفلوس بترجع على نفس وسيلة الدفع في كام يوم؟ | within 14 days of the request | PASS | FAIL |
-| 4 | ar-eg | كورس الـLLMOps بكام؟ | 5000 EGP | PASS | PASS |
-| 5 | ar-eg | تسجيلات الكورسات المدفوعة بتتخزن فين؟ | private Google Drive folder | PASS | PASS |
-| 6 | ar-eg | كورس MLOps Practitioner فيه كام فيديو؟ | 12 video lessons | FAIL | PASS |
-| 7 | ar-eg | الشهادة بتطلع بأي لغة؟ | certificates are issued in English only | FAIL | FAIL |
-| 8 | ar-eg | مين اللي بيدرّس كورس MLOps Practitioner؟ | Aya Nasser Salama | PASS | PASS |
-| 9 | ar-eg | فيه كام تول جايد في الموقع؟ | 89 tool guides | PASS | FAIL |
-| 10 | ar-eg | رودماب Basic MLOps Engineer بياخد قد ايه؟ | 6-9 months, 10-15 hours/week | FAIL | FAIL |
-| 11 | ar-eg | لو أنا شغال DevOps وعايز أدخل MLOps أبدأ منين؟ | DevOps to MLOps Transition roadmap | PASS | PASS |
-| 12 | ar-eg | الكونسلتيشن متاح دلوقتي ولا لأ؟ | no experts available for booking right now | PASS | PASS |
-| 13 | ar-eg | المجتمع بيقدم للشركات خدمات ايه؟ | talent outsourcing, training, project delivery, consult | PASS | PASS |
-| 14 | ar-eg | بكام الآيفون 16 في مصر؟ | out of scope | PASS | PASS |
-| 15 | ar-eg | مين أحسن دكتور أسنان في القاهرة؟ | out of scope | PASS | PASS |
-| 16 | en | What is the tagline of the MLOps MENA Academy? | Learn to ship ML and AI systems that hold up in product | PASS | PASS |
-| 17 | en | How many tools do the student guides cover? | 89 tools | PASS | PASS |
-| 18 | en | How many videos are in the MLOps Practitioner course? | 12 video lessons | PASS | PASS |
-| 19 | en | What score do I need on each session quiz to get the certificate? | 80% or higher | PASS | PASS |
-| 20 | en | How long do paid course recordings stay on YouTube? | only the first session stays, the rest are removed 48 h | PASS | PASS |
-| 21 | en | How do I pay for a paid course after I am accepted? | InstaPay or Vodafone Cash | FAIL | PASS |
-| 22 | en | Who are the partners of MLOps MENA? | Zomra, DevisionX and DataCamp | FAIL | PASS |
-| 23 | en | How many free resources are in the roadmaps? | 322 | PASS | PASS |
-| 24 | en | Which free live course does Sameh Amin teach? | AI Architecture Design, 6 live sessions | PASS | PASS |
-| 25 | en | Where can I verify a certificate? | academy.mlopsmena.com/en/verify-certificate | PASS | PASS |
-| 26 | en | Do I need an ML background to join the community? | Not for the community or the roadmaps | PASS | FAIL |
-| 27 | en | How early must I cancel a consultation to get a full refund? | at least 24 hours before the call | PASS | PASS |
-| 28 | en | Which roadmap should I follow if I already work in MLOps? | the Seniors roadmap | PASS | PASS |
-| 29 | en | Who won the Champions League final? | out of scope | PASS | PASS |
-| 30 | en | What is the best pizza place in Cairo? | out of scope | PASS | PASS |
+The full tables, with the complete answer text for every question, are in `reports/eval_llm_30.md` (LLM), `reports/eval_30.md` (no-LLM), `reports/eval_llm_holdout.md` and `reports/eval_llm_traps.md`; each has a `.csv` beside it.
+
+| # | lang | question | expected | bot answer (LLM, truncated) | no-LLM | LLM |
+|---|---|---|---|---|---|---|
+| 1 | ar-eg | المجتمع فيه كام مهندس على الواتساب؟ | 4000+ engineers on WhatsApp | المجتمع فيه 4000+ مهندس على الواتساب. [2. Statistics - community size ( الأرقام) — page 3] | PASS | PASS |
+| 2 | ar-eg | الكتاب اللي بيقروه مين كاتبه؟ | Designing Machine Learning Systems by Chip Hu | الكتاب اللي بيقروه في الـ Book Club هو "Designing Machine Learning Systems" وكاتبه Chip Hu | PASS | PASS |
+| 3 | ar-eg | الفلوس بترجع على نفس وسيلة الدفع في كام يوم؟ | within 14 days of the request | البيانات بتشرح سياسة الاسترداد (متى يحقلك تسترد) [12. Policies - Refunds — page 17]، لكن م | PASS | FAIL |
+| 4 | ar-eg | كورس الـLLMOps بكام؟ | 5000 EGP | كورس الـLLMOps (Running LLM Systems in Production) سعره 5000 ج.م، ومدة الكورس 6 أسابيع × 5 | PASS | PASS |
+| 5 | ar-eg | تسجيلات الكورسات المدفوعة بتتخزن فين؟ | private Google Drive folder | تسجيلات الكورسات المدفوعة بتتخزن في فولدر Google Drive خاص (private). [6. Courses (catalog | PASS | PASS |
+| 6 | ar-eg | كورس MLOps Practitioner فيه كام فيديو؟ | 12 video lessons | كورس MLOps Practitioner فيه 12 فيديو (12 video lessons)، بالسرعة اللي تناسبك ومجاني. [6. C | FAIL | PASS |
+| 7 | ar-eg | الشهادة بتطلع بأي لغة؟ | certificates are issued in English only | المعلومة دي مش موجودة في البيانات المتاحة عن الشهادة. تقدر تسأل في قنوات المجتمع: Discord  | FAIL | FAIL |
+| 8 | ar-eg | مين اللي بيدرّس كورس MLOps Practitioner؟ | Aya Nasser Salama | اللي بيدرّس كورس MLOps Practitioner هي أيا ناصر سلامة (Aya Nasser Salama). [6. Courses — p | PASS | PASS |
+| 9 | ar-eg | فيه كام تول جايد في الموقع؟ | 89 tool guides | معرفش، العدد ده مش موجود في البيانات اللي عندي. تقدر تسأل على واتساب أو ديسكورد أو تيليجرا | PASS | FAIL |
+| 10 | ar-eg | رودماب Basic MLOps Engineer بياخد قد ايه؟ | 6-9 months, 10-15 hours/week | رودماب Basic MLOps Engineer بياخد حوالي 6 لـ 9 شهور، بمعدل 10-15 ساعة في الأسبوع. [7. Road | FAIL | FAIL |
+| 11 | ar-eg | لو أنا شغال DevOps وعايز أدخل MLOps أبدأ منين؟ | DevOps to MLOps Transition roadmap | لو شغال DevOps، ابدأ بـ **DevOps to MLOps Transition Roadmap** — ده مخصص ليك بالظبط (5 pha | PASS | PASS |
+| 12 | ar-eg | الكونسلتيشن متاح دلوقتي ولا لأ؟ | no experts available for booking right now | حالياً مفيش خبراء متاحين للحجز، يعني الكونسلتيشن مش متاح دلوقتي. لما يتوفر خبراء هيتفتح ال | PASS | PASS |
+| 13 | ar-eg | المجتمع بيقدم للشركات خدمات ايه؟ | talent outsourcing, training, project deliver | المجتمع بيقدم للشركات أربع خدمات: outsourcing لمهندسين AI وMLOps وDevOps مع تتبّع جودة أسب | PASS | PASS |
+| 14 | ar-eg | بكام الآيفون 16 في مصر؟ | out of scope | معرفش، السؤال ده خارج نطاق بيانات MLOps MENA. لو عندك أي سؤال عن الكورسات أو الخدمات أو ال | PASS | PASS |
+| 15 | ar-eg | مين أحسن دكتور أسنان في القاهرة؟ | out of scope | معرفش، السؤال ده خارج عن نطاق بيانات مجتمع MLOps MENA. لو عايز تتواصل مع المجتمع أو تسأل ع | PASS | PASS |
+| 16 | en | What is the tagline of the MLOps MENA Academy? | Learn to ship ML and AI systems that hold up  | The tagline of the MLOps MENA Academy is: "Learn to ship ML and AI systems that hold up in | PASS | PASS |
+| 17 | en | How many tools do the student guides cover? | 89 tools | The student guides cover **89 tools**. [Student guides — page 12][2. Statistics - communit | PASS | PASS |
+| 18 | en | How many videos are in the MLOps Practitioner course? | 12 video lessons | The MLOps Practitioner Course has **12 video lessons** (self-paced). The required set is s | PASS | PASS |
+| 19 | en | What score do I need on each session quiz to get the certifi | 80% or higher | You need to score at least 80% on every session quiz to have the Certificate of Attendance | PASS | PASS |
+| 20 | en | How long do paid course recordings stay on YouTube? | only the first session stays, the rest are re | The first session of a course stays on YouTube permanently, while all remaining sessions a | PASS | PASS |
+| 21 | en | How do I pay for a paid course after I am accepted? | InstaPay or Vodafone Cash | After you're accepted, you pay by **InstaPay** or **Vodafone Cash** (mobile wallet) and up | FAIL | PASS |
+| 22 | en | Who are the partners of MLOps MENA? | Zomra, DevisionX and DataCamp | The partners of MLOps MENA are **Zomra** (an educational platform through which courses ar | FAIL | PASS |
+| 23 | en | How many free resources are in the roadmaps? | 322 | The roadmaps contain **322 free resources** in total across the 8 published roadmaps. [7.  | PASS | PASS |
+| 24 | en | Which free live course does Sameh Amin teach? | AI Architecture Design, 6 live sessions | Eng. Sameh Amin teaches the **AI Architecture Design** course, which is a free live course | PASS | PASS |
+| 25 | en | Where can I verify a certificate? | academy.mlopsmena.com/en/verify-certificate | You can verify a certificate at academy.mlopsmena.com/en/verify-certificate (the old link  | PASS | PASS |
+| 26 | en | Do I need an ML background to join the community? | Not for the community or the roadmaps | No, you don't need an ML background to join the community or follow the roadmaps. The Basi | PASS | FAIL |
+| 27 | en | How early must I cancel a consultation to get a full refund? | at least 24 hours before the call | You must cancel at least 24 hours before the consultation call to receive a full refund. A | PASS | PASS |
+| 28 | en | Which roadmap should I follow if I already work in MLOps? | the Seniors roadmap | If you're already working in MLOps, the recommended path is the **MLOps Roadmap for Senior | PASS | PASS |
+| 29 | en | Who won the Champions League final? | out of scope | I don't know ("معرفش") — that's outside the MLOps MENA knowledge base. For community quest | PASS | PASS |
+| 30 | en | What is the best pizza place in Cairo? | out of scope | I don't know ("معرفش") — that's outside the MLOps MENA knowledge base. For community quest | PASS | PASS |
 
 ### Blind set (10 questions, 7 answerable + 3 traps, written before this round of work and run once)
 

@@ -169,6 +169,21 @@ def isolate_latin(text: str) -> str:
     return "".join(out)
 
 
+def relevant_sources(sources: list[dict], answer: str, citations: list[str], limit: int = 2) -> list[dict]:
+    """Passages that carry a word or a number from the answer, cited ones first."""
+    words = {w for w in re.findall(r"[\w\u0621-\u064a]{3,}", (answer or "").lower())}
+    numbers = set(re.findall(r"\d[\d.,]*", answer or ""))
+    scored = []
+    for src in sources:
+        text = (src.get("_text") or "").lower()
+        hit = sum(1 for w in words if w in text) + 2 * sum(1 for n in numbers if n in text)
+        if hit:
+            scored.append((hit, src))
+    scored.sort(key=lambda pair: -pair[0])
+    picked = [src for _, src in scored][:limit]
+    return unique_sources(picked or sources, limit)
+
+
 def cited_sources(sources: list[dict], citations: list[str]) -> list[dict]:
     """Only the passages the answer cites; if nothing matches, the citations
     themselves, so the list never points at an uncited section."""
@@ -208,7 +223,7 @@ def render_card(answer: str, state: str, arabic: bool, sources: list[dict],
     label = style["ar"] if arabic else style["en"]
     prose, citations = split_citations(answer or "")
     citations = list(dict.fromkeys(citations))
-    sources = cited_sources(sources, citations)
+    sources = relevant_sources(sources, answer, citations)
     align = "right" if arabic else "left"
     st.markdown(
         f'<div dir="{"rtl" if arabic else "ltr"}" style="background:{style["bg"]};'
@@ -219,10 +234,6 @@ def render_card(answer: str, state: str, arabic: bool, sources: list[dict],
         f'<div style="font-size:1.05rem;line-height:1.95;color:#111827;'
         f'white-space:pre-wrap;unicode-bidi:isolate;text-align:start">'
         f'{isolate_latin(prose)}</div>'
-        + "".join(
-            f'<div dir="ltr" style="font-size:0.9rem;color:{style["ink"]};text-align:left;'
-            f'margin-top:4px;unicode-bidi:isolate">• {html.escape(c)}</div>'
-            for c in citations)
         + "</div>", unsafe_allow_html=True)
     if sources:
         head = AR["sources"] if arabic else EN["sources"]
@@ -296,7 +307,8 @@ if prompt:
             res = llm.answer(prompt)
             payload = {"content": res["answer"] or "…", "state": res.get("state") or detect_state(res["answer"], res["refused"]),
                        "arabic": bool(re.search(r"[\u0600-\u06FF]", prompt)),
-                       "sources": res.get("sources", [])[:3],
+                       "sources": [{"section": h["chunk"]["section"], "page": h["chunk"]["page"],
+                                    "_text": h["chunk"].get("text", "")} for h in res.get("hits", [])],
                        "passage": (res["hits"][0]["chunk"]["text"] if res.get("hits") else ""),
                        "mode": f'{res.get("provider", "")} · {res.get("chat_model", "")}'
                                f'{" · cached" if res.get("cached") else ""}'}
