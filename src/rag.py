@@ -21,7 +21,10 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import llm
+try:                                   # the no-LLM branch ships without src/llm.py
+    from . import llm
+except Exception:                      # noqa: BLE001 - the extractive path never needs it
+    llm = None
 from .normalize import search_form
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -446,6 +449,10 @@ class Rag:
         self.sents = []
         for chunk_idx, chunk in enumerate(self.chunks):
             sents = _sentences(chunk["text"])
+            # the chunk starts with its own section heading; answering with that
+            # heading alone tells the reader nothing, so it is not a candidate
+            heading = chunk.get("section", "").strip().lower()
+            sents = [x for x in sents if x.strip().lower() != heading] or sents
             for i, sent in enumerate(sents):
                 nxt = sents[i + 1] if i + 1 < len(sents) else None
                 self.sents.append({"text": sent, "chunk": chunk, "next": nxt,

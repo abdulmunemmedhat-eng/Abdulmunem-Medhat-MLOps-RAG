@@ -139,7 +139,7 @@ def build() -> dict:
         if not buf:
             return
         text = " ".join(b["text"] for b in buf).strip()
-        if len(text) >= 15:
+        if len(text) >= 40 and text.lower() != section.strip().lower():
             for piece in chunk_text(text):
                 _make(chunks, section, buf_page, [buf_page], "text", piece)
         buf = []
@@ -149,6 +149,10 @@ def build() -> dict:
         if title != section:
             flush()
             section = title
+        # the cleaned records repeat the section heading as their own record; a
+        # chunk made of nothing but a heading answers nothing, so skip it
+        if rec["kind"] == "text" and rec["text"].strip().lower() == title.strip().lower():
+            continue
         if rec["kind"] == "table":
             flush()
             for piece in _table_pieces(rec["text"]):

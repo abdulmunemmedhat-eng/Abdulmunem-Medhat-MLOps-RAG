@@ -85,6 +85,35 @@ def fix_parens(text: str) -> str:
     return text
 
 
+GLUED_NUMBER = re.compile(r"([\u0621-\u064a])\.(\d{1,4})\b")
+
+
+def split_glued_numbers(text: str) -> str:
+    """'عدد المسجلين.54' -> 'عدد المسجلين 54': the RTL paste swallowed the space."""
+    new = GLUED_NUMBER.sub(r"\1 \2", text)
+    if new != text:
+        log("split_glued_number")
+    return new
+
+
+VALUE_LIKE = re.compile(r"^\s*(?:[\d٠-٩][\d.,٪%+\-\s]*|~?\s*\d|n/a|—|-)\s*")
+
+
+def repair_columns(rows: list[list[str]]) -> list[list[str]]:
+    """A cell that landed one column to the right: the value column is empty and the
+    next cell starts with a number or a figure. Shift the row back by one."""
+    fixed = []
+    for row in rows:
+        cells = list(row)
+        for i in range(1, len(cells) - 1):
+            if not cells[i].strip() and cells[i + 1].strip() and VALUE_LIKE.match(cells[i + 1]):
+                cells[i:i + 2] = [cells[i + 1], ""]
+                log("column_shift", moved=cells[i][:40])
+                break
+        fixed.append(cells)
+    return fixed
+
+
 def unify_digits(text: str) -> str:
     arabic = "٠١٢٣٤٥٦٧٨٩"
     if any(ch in text for ch in arabic) or "٪" in text:
@@ -309,11 +338,13 @@ def main() -> None:
             b.section = clean_title(fix_parens(unify_digits(fix_ocr(b.section))))
         if b.kind == "table" and b.rows:
             b.rows = [[fix_parens(unify_dates(unify_digits(fix_ocr(c)))) for c in row] for row in b.rows]
+            b.rows = repair_columns(b.rows)
             b.text = rows_to_md(b.rows)
             b.text_norm = normalize.search_form(" ".join(" ".join(r) for r in b.rows))
             continue
         b.text = strip_furniture(b.text)
         b.text = fix_ocr(b.text)
+        b.text = split_glued_numbers(b.text)
         b.text = unify_digits(b.text)
         b.text = unify_dates(b.text)
         b.text = fix_parens(b.text)
