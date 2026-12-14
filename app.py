@@ -20,7 +20,7 @@ import re
 import streamlit as st
 
 from src.rag import Rag
-from src.ui import STATE_STYLE, detect_state, sources_line
+from src.ui import STATE_STYLE, detect_state, sources_line, unique_sources
 
 st.set_page_config(page_title="MLOps MENA assistant", page_icon="🤖", layout="centered")
 
@@ -144,6 +144,8 @@ def split_citations(text: str) -> tuple[str, list[str]]:
         return " "
 
     prose = CITATION.sub(take, text)
+    prose = re.sub(r"\*\*(.+?)\*\*", r"\1", prose)
+    prose = re.sub(r"(?<![\w*])\*(?=\S)(.+?)(?<=\S)\*(?![\w*])", r"\1", prose)
     return re.sub(r"[ \t]{2,}", " ", prose).strip(), found
 
 
@@ -171,16 +173,16 @@ def render_card(answer: str, state: str, arabic: bool, sources: list[dict],
     if sources:
         head = AR["sources"] if arabic else EN["sources"]
         rows = "".join(
-            f'<div dir="auto" style="unicode-bidi:isolate">{html.escape(sources_line([src], arabic))}</div>'
-            for src in sources[:3])
+            f'<div dir="ltr" style="margin-top:4px;color:#1f2937;font-size:0.9rem;text-align:left">'
+            f'<span style="unicode-bidi:isolate">{n}.</span> '
+            f'<span style="unicode-bidi:isolate">{html.escape(src.get("section", ""))}</span>'
+            f'<span style="unicode-bidi:isolate;color:#4b5563"> — page '
+            f'{html.escape(str(src.get("page", "-")))}</span></div>'
+            for n, src in enumerate(unique_sources(sources), start=1))
         st.markdown(
-            f'<div dir="{"rtl" if arabic else "ltr"}" style="color:#374151;font-size:0.9rem;'
-            f'text-align:{align};margin-bottom:4px">{head}'
-            f'<div style="margin-top:2px">{rows}</div></div>', unsafe_allow_html=True)
-    if passage:
-        with st.expander(AR["passage"] if arabic else EN["passage"]):
-            st.markdown(f'<div dir="auto" style="line-height:1.8">{html.escape(passage[:1200])}</div>',
-                        unsafe_allow_html=True)
+            f'<div style="color:#374151;font-size:0.9rem;margin-bottom:4px">'
+            f'<div dir="ltr" style="text-align:left;font-weight:600">{head}</div>'
+            f'{rows}</div>', unsafe_allow_html=True)
     if mode:
         st.caption(mode)
 

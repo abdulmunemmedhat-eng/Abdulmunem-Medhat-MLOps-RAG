@@ -45,3 +45,17 @@ def sources_line(sources: list[dict], arabic: bool) -> str:
         page = src.get("page", "-")
         parts.append(f"{section} — صفحة {page}" if arabic else f"{section} — page {page}")
     return (" · ".join(parts)) if parts else ""
+
+
+def unique_sources(sources: list[dict], limit: int = 3) -> list[dict]:
+    """One row per (section, page): the same passage can be retrieved twice."""
+    seen, out = set(), []
+    for src in sources:
+        key = ((src.get("section") or "").strip().lower(), src.get("page"))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(src)
+        if len(out) >= limit:
+            break
+    return out
