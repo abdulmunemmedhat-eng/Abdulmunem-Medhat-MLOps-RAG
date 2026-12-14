@@ -1,8 +1,0 @@
-{
-  "provider": "sovereigneg",
-  "embed_model": "SovereignEG/embeddinggemma-300m",
-  "dim": 768,
-  "count": 52,
-  "corpus_hash": "7901b2b44a3d20b974d78eb02641345a",
-  "built_from": "data/clean_kb.jsonl"
-}
