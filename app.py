@@ -184,24 +184,6 @@ def relevant_sources(sources: list[dict], answer: str, citations: list[str], lim
     return unique_sources(picked or sources, limit)
 
 
-def cited_sources(sources: list[dict], citations: list[str]) -> list[dict]:
-    """Only the passages the answer cites; if nothing matches, the citations
-    themselves, so the list never points at an uncited section."""
-    if not citations:
-        return unique_sources(sources, 1)
-    picked = []
-    for cite in citations:
-        m = re.search(r"(\d+)\s*$", cite)
-        page_no = int(m.group(1)) if m else None
-        match = next((src for src in sources if page_no is not None and src.get("page") == page_no), None)
-        if match:
-            picked.append(match)
-        else:
-            picked.append({"section": re.sub(r"\s*[—-]\s*(?:page|صفحة)\s*\d+\s*$", "", cite).strip(),
-                           "page": page_no if page_no is not None else "-"})
-    return unique_sources(picked, 3)
-
-
 def split_citations(text: str) -> tuple[str, list[str]]:
     """Pull [section — page N] out of the prose so the browser cannot reorder it."""
     found = []
@@ -224,6 +206,11 @@ def render_card(answer: str, state: str, arabic: bool, sources: list[dict],
     prose, citations = split_citations(answer or "")
     citations = list(dict.fromkeys(citations))
     sources = relevant_sources(sources, answer, citations)
+    # A refusal cites nothing: an out-of-scope card with passages under it reads as
+    # "here is where I looked", which is noise on a question the file does not cover.
+    if state == "out_of_scope":
+        sources = []
+    sources = [s for s in sources if (s.get("section") or "").strip() or str(s.get("page") or "").strip() not in ("", "-", "None")]
     align = "right" if arabic else "left"
     st.markdown(
         f'<div dir="{"rtl" if arabic else "ltr"}" style="background:{style["bg"]};'
