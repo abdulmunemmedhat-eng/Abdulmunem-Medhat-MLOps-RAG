@@ -135,6 +135,43 @@ def _direction(text: str) -> str:
 CITATION = re.compile(r"\[([^\[\]]{2,120}?—\s*page\s*\d+)\]|\[([^\[\]]{2,120}?—\s*صفحة\s*\d+)\]")
 
 
+SECTION_NUMBER = re.compile(r"^\s*\d+(?:\.\d+)*\s*[\.\)\-–]?\s*")
+# the trailing '.' belongs to the run: left outside, an RTL paragraph pushes it
+# to the wrong end of the line
+LATIN_RUN = re.compile(r"(\([A-Za-z][^()<>]{0,80}\)[.,]?|[A-Za-z][A-Za-z0-9&.\- ]{2,60}[.,]?)")
+
+
+def strip_section_number(section: str) -> str:
+    """'2. Statistics - community size' -> 'Statistics - community size'."""
+    return SECTION_NUMBER.sub("", (section or "").strip()).strip()
+
+
+def isolate_latin(text: str) -> str:
+    """Wrap Latin runs in an isolated span: in an RTL paragraph a bare ')' jumps
+    to the wrong side of the name."""
+    return LATIN_RUN.sub(
+        r'<span dir="ltr" style="unicode-bidi:isolate">\1</span>',
+        html.escape(text))
+
+
+def cited_sources(sources: list[dict], citations: list[str]) -> list[dict]:
+    """Only the passages the answer cites; if nothing matches, the citations
+    themselves, so the list never points at an uncited section."""
+    if not citations:
+        return unique_sources(sources, 1)
+    picked = []
+    for cite in citations:
+        m = re.search(r"(\d+)\s*$", cite)
+        page_no = int(m.group(1)) if m else None
+        match = next((src for src in sources if page_no is not None and src.get("page") == page_no), None)
+        if match:
+            picked.append(match)
+        else:
+            picked.append({"section": re.sub(r"\s*[—-]\s*(?:page|صفحة)\s*\d+\s*$", "", cite).strip(),
+                           "page": page_no if page_no is not None else "-"})
+    return unique_sources(picked, 3)
+
+
 def split_citations(text: str) -> tuple[str, list[str]]:
     """Pull [section — page N] out of the prose so the browser cannot reorder it."""
     found = []
@@ -155,6 +192,7 @@ def render_card(answer: str, state: str, arabic: bool, sources: list[dict],
     style = STATE_STYLE.get(state, STATE_STYLE["answered"])
     label = style["ar"] if arabic else style["en"]
     prose, citations = split_citations(answer or "")
+    sources = cited_sources(sources, citations)
     align = "right" if arabic else "left"
     st.markdown(
         f'<div dir="{"rtl" if arabic else "ltr"}" style="background:{style["bg"]};'
@@ -164,10 +202,10 @@ def render_card(answer: str, state: str, arabic: bool, sources: list[dict],
         f'margin-bottom:6px">{html.escape(label)}</div>'
         f'<div style="font-size:1.05rem;line-height:1.95;color:#111827;'
         f'white-space:pre-wrap;unicode-bidi:isolate;text-align:start">'
-        f'{html.escape(prose)}</div>'
+        f'{isolate_latin(prose)}</div>'
         + "".join(
             f'<div dir="ltr" style="font-size:0.9rem;color:{style["ink"]};text-align:left;'
-            f'margin-top:4px;unicode-bidi:isolate">↳ {html.escape(c)}</div>'
+            f'margin-top:4px;unicode-bidi:isolate">• {html.escape(c)}</div>'
             for c in citations)
         + "</div>", unsafe_allow_html=True)
     if sources:
@@ -175,13 +213,15 @@ def render_card(answer: str, state: str, arabic: bool, sources: list[dict],
         rows = "".join(
             f'<div dir="ltr" style="margin-top:4px;color:#1f2937;font-size:0.9rem;text-align:left">'
             f'<span style="unicode-bidi:isolate">{n}.</span> '
-            f'<span style="unicode-bidi:isolate">{html.escape(src.get("section", ""))}</span>'
+            f'<span style="unicode-bidi:isolate">{html.escape(strip_section_number(src.get("section", "")))}</span>'
             f'<span style="unicode-bidi:isolate;color:#4b5563"> — page '
             f'{html.escape(str(src.get("page", "-")))}</span></div>'
             for n, src in enumerate(unique_sources(sources), start=1))
         st.markdown(
-            f'<div style="color:#374151;font-size:0.9rem;margin-bottom:4px">'
-            f'<div dir="ltr" style="text-align:left;font-weight:600">{head}</div>'
+            f'<div style="background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;'
+            f'padding:8px 12px;margin:6px 0 4px 0">'
+            f'<div dir="ltr" style="text-align:left;font-weight:700;color:#111827;'
+            f'font-size:0.85rem">{head}</div>'
             f'{rows}</div>', unsafe_allow_html=True)
     if mode:
         st.caption(mode)
