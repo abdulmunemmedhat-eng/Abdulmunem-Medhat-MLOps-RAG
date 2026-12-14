@@ -153,6 +153,12 @@ def render_card(answer: str, state: str, arabic: bool, sources: list[dict],
     prose, citations = split_citations(answer or "")
     citations = list(dict.fromkeys(citations))
     sources = cited_sources(sources, citations)
+    # A refusal cites nothing, and a citation with no section and no page is an empty row.
+    if state == "out_of_scope":
+        sources = []
+    sources = [s for s in sources
+               if (s.get("section") or "").strip()
+               or str(s.get("page") or "").strip() not in ("", "-", "None")]
     align = "right" if arabic else "left"
     st.markdown(
         f'<div dir="{"rtl" if arabic else "ltr"}" style="background:{style["bg"]};'
@@ -163,10 +169,6 @@ def render_card(answer: str, state: str, arabic: bool, sources: list[dict],
         f'<div style="font-size:1.05rem;line-height:1.95;color:#111827;'
         f'white-space:pre-wrap;unicode-bidi:isolate;text-align:start">'
         f'{isolate_latin(prose)}</div>'
-        + "".join(
-            f'<div dir="ltr" style="font-size:0.9rem;color:{style["ink"]};text-align:left;'
-            f'margin-top:4px;unicode-bidi:isolate">• {html.escape(c)}</div>'
-            for c in citations)
         + "</div>", unsafe_allow_html=True)
     if sources:
         head = AR["sources"] if arabic else EN["sources"]
@@ -234,7 +236,8 @@ if prompt:
                "arabic": arabic,
                "sources": [{"section": result["section"], "page": result["page"]}],
                "passage": passage,
-               "mode": f'extractive · page {result["page"] or "-"}'}
+               "mode": (f'extractive · page {result["page"]}'
+                        if result.get("page") else "extractive")}
     with st.chat_message("assistant"):
         render_card(payload["content"], payload["state"], payload["arabic"],
                     payload["sources"], payload["passage"], payload["mode"])
