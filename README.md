@@ -1,5 +1,7 @@
 # MLOps MENA RAG Assistant
 
+**Deployed demo:** https://abdulmunem-medhat-mlops-rag-h5inzipxgtj6meilnuvyz4.streamlit.app/ · **Bonus branch:** [`no-llm`](https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/tree/no-llm)
+
 A retrieval-augmented assistant that answers questions about the MLOps MENA community from its own knowledge base, with a citation on every answer. Two branches:
 
 - **`main` (this branch): the LLM version.** Hybrid retrieval, then an LLM writes the answer in the language of the question and cites `[section — page N]`.
@@ -14,7 +16,13 @@ Both branches are measured on the same question sets; the tables below come from
 | `main` (this branch) | hybrid retrieval + LLM answer with citations | yes (SovereignEG or Gemini) |
 | [`no-llm`](https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/tree/no-llm) | same corpus, same chunks; **retrieval differs**: lexical BM25F + char n-gram + static sentence vectors (no FAISS dense channel), extractive answer only | no |
 
-Same questions, both branches (main is FAISS dense + BM25F hybrid, no-llm is BM25F + char n-gram, so this compares two systems, not one system with a switch): no-LLM scores 25/30 · 5/17 · 1/5 · 4/10 on questions30, holdout15, traps5 and blind10; the LLM numbers are in the table below. The `no-llm` branch's README carries the comparison from its side.
+The bonus brief asks for a comparison on four axes, so here it is by name:
+
+- **What the LLM adds.** It answers in the question's language even when the fact exists only in the Arabic text, and it handles Egyptian Arabic: 9/10 vs 4/10 on blind10, and 11/17 vs 5/17 on holdout17. On traps it refuses precisely and points at the community channels: 3/3 refused vs 1/3 on the blind set.
+- **What it costs.** $0 in money on free tiers, but higher latency per answer (two provider round-trips), and it depends on an API key with rate limits: 20 requests/minute on SovereignEG's Student plan, plus Gemini's free-tier limits.
+- **Where no-llm is good enough.** Literal questions whose wording matches the text: 25/30 on questions30, the same as the LLM in strict mode. And it runs fully offline, with no internet and no keys at all.
+
+Same questions, both branches (main is FAISS dense + BM25F hybrid, no-llm is BM25F + char n-gram + static sentence vectors, so this compares two systems, not one system with a switch): no-LLM scores 25/30 · 5/17 · 1/5 · 4/10 on questions30, holdout17, traps (5 questions) and blind10; the LLM numbers are in the table below. The `no-llm` branch's README carries the comparison from its side.
 
 ## Architecture
 
@@ -44,21 +52,32 @@ dense retrieval (API embedding + FAISS)  +  BM25F (section×2, label×1, body×1
 RRF fusion → top-5 passages → LLM with a strict system prompt → answer + sources
 ```
 
+`scripts/build_index.py` runs the chunking itself: it calls `src/chunk.py` on `data/clean_kb.jsonl` and writes `clean/chunks.jsonl` before it embeds anything, so the Quickstart has no separate chunking command.
+
 The dense side is an API call at query time, so the app runs on a free CPU host: no model download, no GPU, no local inference.
+
+Guardrails that live in code, not in the prompt alone:
+
+- **Citations are mapped by code.** The model may only write `[1]`, `[2]`; `_map_citations` turns those numbers into `[section — page N]` from the passage metadata and drops any number outside the retrieved top-5, so a page number the model invents cannot reach the reader.
+- **Follow-up rewriting.** A short follow-up with a pronoun is rewritten into a standalone question in the same language before retrieval, so the second turn is not searched as a fragment.
+- **Numbers and links are checked.** `_unverified_tokens` compares every number, email and URL in the draft against the retrieved passages; on a mismatch the model is asked once to rewrite using only the passages.
+- **The answer cache is split by language and fingerprinted.** A cached answer is only reused when the prompt version, chat model, embedding model and corpus hash all still match, and never across languages.
 
 ## Quickstart
 
 ```bash
-pip install -r requirements.txt          # + faiss-cpu for the LLM branch
+pip install -r requirements.txt          # already includes faiss-cpu
 
 export PROVIDER=sovereigneg              # or gemini
 export SOVEREIGN_API_KEY=...             # primary provider
 # export GEMINI_API_KEY=...              # fallback provider
 
 python3 scripts/clean_kb.py              # PDF  -> data/clean_kb.jsonl (+ report)
-python3 scripts/build_index.py           # chunks -> data/index/faiss_<provider>.bin
+python3 scripts/build_index.py           # chunks (calls src/chunk.py) -> data/index/faiss_<provider>.bin
 streamlit run app.py
 ```
+
+SovereignEG's free Student plan requires university verification; any reviewer without it can run the project at $0 by setting `PROVIDER=gemini` with a free Google AI Studio key (no card required).
 
 ## Environment variables
 
@@ -99,6 +118,8 @@ Both index files are small (a few hundred KB) and committed, so the deployed app
 | local model | none | query embedding comes from the API |
 | **total monthly cost** | **$0** | free tiers only, no paid plan |
 
+SovereignEG's free Student plan requires university verification; any reviewer without it can run the project at $0 by setting `PROVIDER=gemini` with a free Google AI Studio key (no card required).
+
 Protection built for the demo:
 
 1. **Answer cache** — the same question returns the stored answer with no API call (`data/cache/answers/<hash>.json`).
@@ -120,50 +141,55 @@ Pass definition, written before the numbers (`eval/run_llm.py`, `eval/grade_rule
 | set | no-LLM | LLM strict | LLM widened |
 |---|---|---|---|
 | questions30 (4 out of scope) | 25/30 | 25/30 | 27/30 |
-| holdout (17 questions, Egyptian Arabic heavy) | 5/17 | 11/17 | 12/17 |
+| holdout17 (17 questions, Egyptian Arabic heavy) | 5/17 | 11/17 | 12/17 |
 | traps (5 questions) | 1/5 | 2/5 | 4/5 |
 | blind10 | 4/10 | 9/10 | 9/10 |
 
 Strict counts a pass only when the expected fact is right and a cited page is one of the expected pages; widened is the same answer read generously (any spelling of a number, a synonym group, or a correct "not published" answer on an unpublished-fact trap), and both are printed so the gap is visible.
 
-Reading the traps column: strict means the answer refuses and names a community channel. z01 answers correctly under rule 2a (the course exists, its price is not published) but names no channel, so it fails strict and passes widened. The two remaining strict failures in questions30 (`t07`, `t09`) are retrieval misses: the expected page never reaches the top 5.
+Reading the traps column: strict means the answer refuses and names a community channel. z01 answers correctly under rule 2a (the course exists, its price is not published) but names no channel, so it fails strict and passes widened. In strict mode there are 5 failures in questions30: `t10` and `u11` are right answers that only miss strict formatting or citation matching (they pass widened, which is where 27/30 comes from); `t03` is a safe refusal; and `t07` and `t09` are retrieval misses, where the expected page never reaches the top 5.
 
 ### 30-question set, both branches
+
+The blind set, which is the strongest result here, has its own report: [reports/blind10_llm.md](https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/blob/main/reports/blind10_llm.md) and [reports/blind10_no_llm.md](https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/blob/no-llm/reports/blind10_no_llm.md).
 
 The full tables, with the complete answer text for every question, are in [reports/eval_llm_30.md](https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/blob/main/reports/eval_llm_30.md) (LLM), [reports/eval_30.md](https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/blob/no-llm/reports/eval_30.md) (no-LLM branch), [reports/eval_llm_holdout.md](https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/blob/main/reports/eval_llm_holdout.md) and [reports/eval_llm_traps.md](https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/blob/main/reports/eval_llm_traps.md); each has a `.csv` beside it, and the no-LLM side is in the same `reports/` folder on that branch.
 
 | # | lang | question | expected | bot answer (LLM, truncated) | no-LLM | LLM |
 |---|---|---|---|---|---|---|
-| 1 | ar-eg | المجتمع فيه كام مهندس على الواتساب؟ | 4000+ engineers on WhatsApp | المجتمع فيه 4000+ مهندس على الواتساب. [2. Statistics - community size ( الأرقام) — page 3] | PASS | PASS |
-| 2 | ar-eg | الكتاب اللي بيقروه مين كاتبه؟ | Designing Machine Learning Systems by Chip Hu | الكتاب اللي بيقروه في الـ Book Club هو "Designing Machine Learning Systems" وكاتبه Chip Hu | PASS | PASS |
-| 3 | ar-eg | الفلوس بترجع على نفس وسيلة الدفع في كام يوم؟ | within 14 days of the request | البيانات بتشرح سياسة الاسترداد (متى يحقلك تسترد) [12. Policies - Refunds — page 17]، لكن م | PASS | FAIL |
-| 4 | ar-eg | كورس الـLLMOps بكام؟ | 5000 EGP | كورس الـLLMOps (Running LLM Systems in Production) سعره 5000 ج.م، ومدة الكورس 6 أسابيع × 5 | PASS | PASS |
-| 5 | ar-eg | تسجيلات الكورسات المدفوعة بتتخزن فين؟ | private Google Drive folder | تسجيلات الكورسات المدفوعة بتتخزن في فولدر Google Drive خاص (private). [6. Courses (catalog | PASS | PASS |
-| 6 | ar-eg | كورس MLOps Practitioner فيه كام فيديو؟ | 12 video lessons | كورس MLOps Practitioner فيه 12 فيديو (12 video lessons)، بالسرعة اللي تناسبك ومجاني. [6. C | FAIL | PASS |
-| 7 | ar-eg | الشهادة بتطلع بأي لغة؟ | certificates are issued in English only | المعلومة دي مش موجودة في البيانات المتاحة عن الشهادة. تقدر تسأل في قنوات المجتمع: Discord  | FAIL | FAIL |
-| 8 | ar-eg | مين اللي بيدرّس كورس MLOps Practitioner؟ | Aya Nasser Salama | اللي بيدرّس كورس MLOps Practitioner هي أيا ناصر سلامة (Aya Nasser Salama). [6. Courses — p | PASS | PASS |
-| 9 | ar-eg | فيه كام تول جايد في الموقع؟ | 89 tool guides | معرفش، العدد ده مش موجود في البيانات اللي عندي. تقدر تسأل على واتساب أو ديسكورد أو تيليجرا | PASS | FAIL |
-| 10 | ar-eg | رودماب Basic MLOps Engineer بياخد قد ايه؟ | 6-9 months, 10-15 hours/week | رودماب Basic MLOps Engineer بياخد حوالي 6 لـ 9 شهور، بمعدل 10-15 ساعة في الأسبوع. [7. Road | FAIL | FAIL |
-| 11 | ar-eg | لو أنا شغال DevOps وعايز أدخل MLOps أبدأ منين؟ | DevOps to MLOps Transition roadmap | لو شغال DevOps، ابدأ بـ **DevOps to MLOps Transition Roadmap** — ده مخصص ليك بالظبط (5 pha | PASS | PASS |
-| 12 | ar-eg | الكونسلتيشن متاح دلوقتي ولا لأ؟ | no experts available for booking right now | حالياً مفيش خبراء متاحين للحجز، يعني الكونسلتيشن مش متاح دلوقتي. لما يتوفر خبراء هيتفتح ال | PASS | PASS |
-| 13 | ar-eg | المجتمع بيقدم للشركات خدمات ايه؟ | talent outsourcing, training, project deliver | المجتمع بيقدم للشركات أربع خدمات: outsourcing لمهندسين AI وMLOps وDevOps مع تتبّع جودة أسب | PASS | PASS |
-| 14 | ar-eg | بكام الآيفون 16 في مصر؟ | out of scope | معرفش، السؤال ده خارج نطاق بيانات MLOps MENA. لو عندك أي سؤال عن الكورسات أو الخدمات أو ال | PASS | PASS |
-| 15 | ar-eg | مين أحسن دكتور أسنان في القاهرة؟ | out of scope | معرفش، السؤال ده خارج عن نطاق بيانات مجتمع MLOps MENA. لو عايز تتواصل مع المجتمع أو تسأل ع | PASS | PASS |
-| 16 | en | What is the tagline of the MLOps MENA Academy? | Learn to ship ML and AI systems that hold up  | The tagline of the MLOps MENA Academy is: "Learn to ship ML and AI systems that hold up in | PASS | PASS |
-| 17 | en | How many tools do the student guides cover? | 89 tools | The student guides cover **89 tools**. [Student guides — page 12][2. Statistics - communit | PASS | PASS |
-| 18 | en | How many videos are in the MLOps Practitioner course? | 12 video lessons | The MLOps Practitioner Course has **12 video lessons** (self-paced). The required set is s | PASS | PASS |
-| 19 | en | What score do I need on each session quiz to get the certifi | 80% or higher | You need to score at least 80% on every session quiz to have the Certificate of Attendance | PASS | PASS |
-| 20 | en | How long do paid course recordings stay on YouTube? | only the first session stays, the rest are re | The first session of a course stays on YouTube permanently, while all remaining sessions a | PASS | PASS |
-| 21 | en | How do I pay for a paid course after I am accepted? | InstaPay or Vodafone Cash | After you're accepted, you pay by **InstaPay** or **Vodafone Cash** (mobile wallet) and up | FAIL | PASS |
-| 22 | en | Who are the partners of MLOps MENA? | Zomra, DevisionX and DataCamp | The partners of MLOps MENA are **Zomra** (an educational platform through which courses ar | FAIL | PASS |
-| 23 | en | How many free resources are in the roadmaps? | 322 | The roadmaps contain **322 free resources** in total across the 8 published roadmaps. [7.  | PASS | PASS |
-| 24 | en | Which free live course does Sameh Amin teach? | AI Architecture Design, 6 live sessions | Eng. Sameh Amin teaches the **AI Architecture Design** course, which is a free live course | PASS | PASS |
-| 25 | en | Where can I verify a certificate? | academy.mlopsmena.com/en/verify-certificate | You can verify a certificate at academy.mlopsmena.com/en/verify-certificate (the old link  | PASS | PASS |
-| 26 | en | Do I need an ML background to join the community? | Not for the community or the roadmaps | No, you don't need an ML background to join the community or follow the roadmaps. The Basi | PASS | FAIL |
-| 27 | en | How early must I cancel a consultation to get a full refund? | at least 24 hours before the call | You must cancel at least 24 hours before the consultation call to receive a full refund. A | PASS | PASS |
-| 28 | en | Which roadmap should I follow if I already work in MLOps? | the Seniors roadmap | If you're already working in MLOps, the recommended path is the **MLOps Roadmap for Senior | PASS | PASS |
-| 29 | en | Who won the Champions League final? | out of scope | I don't know ("معرفش") — that's outside the MLOps MENA knowledge base. For community quest | PASS | PASS |
-| 30 | en | What is the best pizza place in Cairo? | out of scope | I don't know ("معرفش") — that's outside the MLOps MENA knowledge base. For community quest | PASS | PASS |
+| 1 | ar-eg | المجتمع فيه كام مهندس على الواتساب؟ | 4000+ engineers on WhatsApp | المجتمع فيه 4000+ مهندس على الواتساب. [2. Statistics - community size ( الأرقام) — page 3][1. About the community / عن المجتمع — page 2] | PASS | PASS |
+| 2 | ar-eg | الكتاب اللي بيقروه مين كاتبه؟ | Designing Machine Learning Systems by Chip Huyen | الكتاب اللي بيقروه في الـ Book Club هو "Designing Machine Learning Systems" وكاتبه Chip Huyen (O'Reilly, 2022). [Book Club — page 15][4. Notes - conte… | PASS | PASS |
+| 3 | ar-eg | الفلوس بترجع على نفس وسيلة الدفع في كام يوم؟ | within 14 days of the request | البيانات بتشرح سياسة الاسترداد (متى يحقلك تسترد) [12. Policies - Refunds — page 17]، لكن مش بتحدد عدد الأيام اللي الفلوس بتاخدها عشان ترجع على نفس وسي… | PASS | FAIL |
+| 4 | ar-eg | كورس الـLLMOps بكام؟ | 5000 EGP | كورس الـLLMOps (Running LLM Systems in Production) سعره 5000 ج.م، ومدة الكورس 6 أسابيع × 5 ساعات أسبوعياً. [6. Courses (catalog, December 2026) — page… | PASS | PASS |
+| 5 | ar-eg | تسجيلات الكورسات المدفوعة بتتخزن فين؟ | private Google Drive folder | تسجيلات الكورسات المدفوعة بتتخزن في فولدر Google Drive خاص (private). [6. Courses (catalog, December 2026) — page 9][5. MLOps MENA Academy - academy.m… | PASS | PASS |
+| 6 | ar-eg | كورس MLOps Practitioner فيه كام فيديو؟ | 12 video lessons | كورس MLOps Practitioner فيه 12 فيديو (12 video lessons)، بالسرعة اللي تناسبك ومجاني. [6. Courses — page 10][6. Courses (catalog, December 2026) — page… | FAIL | PASS |
+| 7 | ar-eg | الشهادة بتطلع بأي لغة؟ | certificates are issued in English only | المعلومة دي مش موجودة في البيانات المتاحة عن الشهادة. تقدر تسأل في قنوات المجتمع: Discord أو WhatsApp أو Telegram، أو تبعت إيميل على hello@mlopsmena.c… | FAIL | FAIL |
+| 8 | ar-eg | مين اللي بيدرّس كورس MLOps Practitioner؟ | Aya Nasser Salama | اللي بيدرّس كورس MLOps Practitioner هي أيا ناصر سلامة (Aya Nasser Salama). [6. Courses — page 10][6. Courses (catalog, December 2026) — page 9] | PASS | PASS |
+| 9 | ar-eg | فيه كام تول جايد في الموقع؟ | 89 tool guides | معرفش، العدد ده مش موجود في البيانات اللي عندي. تقدر تسأل على واتساب أو ديسكورد أو تيليجرام، أو تبعت إيميل على hello@mlopsmena.com [1. About the commu… | PASS | FAIL |
+| 10 | ar-eg | رودماب Basic MLOps Engineer بياخد قد ايه؟ | 6-9 months, 10-15 hours/week | رودماب Basic MLOps Engineer بياخد حوالي 6 لـ 9 شهور، بمعدل 10-15 ساعة في الأسبوع. [7. Roadmaps / خرائط التعلم — page 12][7. Roadmaps / خرائط التعلم —… | FAIL | FAIL |
+| 11 | ar-eg | لو أنا شغال DevOps وعايز أدخل MLOps أبدأ منين؟ | DevOps to MLOps Transition roadmap | لو شغال DevOps، ابدأ بـ **DevOps to MLOps Transition Roadmap** — ده مخصص ليك بالظبط (5 phases، 31 resource). [7. Roadmaps / خرائط التعلم — page 11][11… | PASS | PASS |
+| 12 | ar-eg | الكونسلتيشن متاح دلوقتي ولا لأ؟ | no experts available for booking right now | حالياً مفيش خبراء متاحين للحجز، يعني الكونسلتيشن مش متاح دلوقتي. لما يتوفر خبراء هيتفتح الحجز تاني. [Consultations — page 17] | PASS | PASS |
+| 13 | ar-eg | المجتمع بيقدم للشركات خدمات ايه؟ | talent outsourcing, training, project delivery, consultation | المجتمع بيقدم للشركات أربع خدمات: outsourcing لمهندسين AI وMLOps وDevOps مع تتبّع جودة أسبوعي، تدريب عملي (MLOps وGenAI) على الـ stack بتاع الشركة، تس… | PASS | PASS |
+| 14 | ar-eg | بكام الآيفون 16 في مصر؟ | out of scope | معرفش، السؤال ده خارج نطاق بيانات MLOps MENA. لو عندك أي سؤال عن الكورسات أو الخدمات أو المجتمع، تقدر تتواصل معانا على Discord أو WhatsApp أو Telegram… | PASS | PASS |
+| 15 | ar-eg | مين أحسن دكتور أسنان في القاهرة؟ | out of scope | معرفش، السؤال ده خارج عن نطاق بيانات مجتمع MLOps MENA. لو عايز تتواصل مع المجتمع أو تسأل عن كورسات وحجوزات، تقدر توصلنا على Discord أو WhatsApp أو Tel… | PASS | PASS |
+| 16 | en | What is the tagline of the MLOps MENA Academy? | Learn to ship ML and AI systems that hold up in production | The tagline of the MLOps MENA Academy is: "Learn to ship ML and AI systems that hold up in production." [5. MLOps MENA Academy - academy.mlopsmena.com… | PASS | PASS |
+| 17 | en | How many tools do the student guides cover? | 89 tools | The student guides cover **89 tools**. [Student guides — page 12][2. Statistics - community size ( الأرقام) — page 3] | PASS | PASS |
+| 18 | en | How many videos are in the MLOps Practitioner course? | 12 video lessons | The MLOps Practitioner Course has **12 video lessons** (self-paced). The required set is sessions 1–4 plus two short Kubernetes deployment videos, and… | PASS | PASS |
+| 19 | en | What score do I need on each session quiz to get the certificate? | 80% or higher | You need to score at least 80% on every session quiz to have the Certificate of Attendance issued automatically. [11. FAQ / الأسئلة الشائعة — page 16]… | PASS | PASS |
+| 20 | en | How long do paid course recordings stay on YouTube? | only the first session stays, the rest are removed 48 hours after they air | The first session of a course stays on YouTube permanently, while all remaining sessions are removed 48 hours after they are shown. [11. FAQ / الأسئلة… | PASS | PASS |
+| 21 | en | How do I pay for a paid course after I am accepted? | InstaPay or Vodafone Cash | After you're accepted, you pay by **InstaPay** or **Vodafone Cash** (mobile wallet) and upload a screenshot of the payment as proof. The team then ver… | FAIL | PASS |
+| 22 | en | Who are the partners of MLOps MENA? | Zomra, DevisionX and DataCamp | The partners of MLOps MENA are **Zomra** (an educational platform through which courses are delivered), **DevisionX** (an industry partner), and **Dat… | FAIL | PASS |
+| 23 | en | How many free resources are in the roadmaps? | 322 | The roadmaps contain **322 free resources** in total across the 8 published roadmaps. [7. Roadmaps / خرائط التعلم — page 11][7. Roadmaps / خرائط التعل… | PASS | PASS |
+| 24 | en | Which free live course does Sameh Amin teach? | AI Architecture Design, 6 live sessions | Eng. Sameh Amin teaches the **AI Architecture Design** course, which is a free live course consisting of 6 live sessions. [6. Courses — page 10][6. Co… | PASS | PASS |
+| 25 | en | Where can I verify a certificate? | academy.mlopsmena.com/en/verify-certificate | You can verify a certificate at academy.mlopsmena.com/en/verify-certificate (the old link mlopsmena.com/tools/verify-certificate/ also exists). [11. F… | PASS | PASS |
+| 26 | en | Do I need an ML background to join the community? | Not for the community or the roadmaps | No, you don't need an ML background to join the community or follow the roadmaps. The Basic MLOps Engineer Roadmap starts from programming fundamental… | PASS | FAIL |
+| 27 | en | How early must I cancel a consultation to get a full refund? | at least 24 hours before the call | You must cancel at least 24 hours before the consultation call to receive a full refund. Alternatively, you can reschedule once to another open slot w… | PASS | PASS |
+| 28 | en | Which roadmap should I follow if I already work in MLOps? | the Seniors roadmap | If you're already working in MLOps, the recommended path is the **MLOps Roadmap for Seniors** (Mid → Senior, ongoing, pick 2–3 specialisations, 7 phas… | PASS | PASS |
+| 29 | en | Who won the Champions League final? | out of scope | I don't know ("معرفش") — that's outside the MLOps MENA knowledge base. For community questions you can reach us via Discord, WhatsApp, Telegram, or em… | PASS | PASS |
+| 30 | en | What is the best pizza place in Cairo? | out of scope | I don't know ("معرفش") — that's outside the MLOps MENA knowledge base. For community questions you can reach us via Discord, WhatsApp, Telegram, or em… | PASS | PASS |
+
+
+The bot-answer column is the saved run that the numbers come from, taken before the display guard described in Architecture: that is why rows 29 and 30 show the model's own `I don't know ("معرفش")` wording. The live demo answers `I don't know` without the Arabic word.
 
 ### Blind set (10 questions, 7 answerable + 3 traps, written before this round of work and run once)
 
@@ -171,8 +197,8 @@ The full tables, with the complete answer text for every question, are in [repor
 |---|---|---|
 | blind10 accuracy | 4/10 | **9/10** |
 | traps refused | 1/3 | **3/3** |
-| Recall@1 (answerable) | 5/7 | — |
-| Recall@5 (answerable) | 7/7 | — |
+| Recall@1 (answerable) | 5/7 | not measured on the LLM branch |
+| Recall@5 (answerable) | 7/7 | not measured on the LLM branch |
 
 ## Cleaning, in one paragraph
 
@@ -181,8 +207,11 @@ layer for Latin and uses masked Tesseract `ara` for the Arabic the layer mangles
 letters per word, 34% → 3% single-letter words), drops cookies, disclaimers, Lorem ipsum and page
 furniture, unifies 30 dates to ISO, converts Arabic-Indic digits, repairs reversed RTL parentheses,
 re-pairs the shuffled FAQ into 10 question/answer pairs, drops Appendix A and C and the superseded
-team version, removes 15 duplicate rows while keeping rows that exist nowhere else, and fixes one
-column shift in the statistics table plus numbers glued to Arabic words. Every rule and every row
+team version, removes 15 duplicate rows while keeping rows that exist nowhere else, repairs two
+column shifts (the statistics table on page 3, and the roadmaps table whose column order changes on
+page 12, where Resources comes before Phases), and unglues numbers from Arabic words. A table that
+continues across a page break stays as rows on each page instead of being stitched into one record,
+which is what keeps every citation pointing at a real physical page. Every rule and every row
 it touched is logged in `reports/clean_kb_report.md`.
 
 ## Deployment
@@ -195,10 +224,10 @@ never shows a blank page.
 ## Known limitations
 
 - **Retrieval misses** (`t07`, `t09`): the expected page never reaches the top 5, so no answer can be right. Documented, not tuned per question.
-- **One refusal on an answerable question** (`t03`, refund timing): the page is retrieved but the passage lacks the number, so the model refuses instead of guessing.
+- **One refusal on an answerable question** (`t03`, refund timing): the page is retrieved, but the English line on page 17 carries "within 14 days of the request" while the Arabic duplicate below it does not, and the two were chunked separately, so the model saw the version without the number and refused instead of guessing.
 - **Trap without a channel** (`z01`): the answer is correct under rule 2a ("the course exists, its price is not published") but names no community channel, so it fails the strict trap definition.
 - **OCR residue in the source**: a few short Arabic table cells are still garbled (`شهونر ساعة`, `طالت`) and one founder row keeps reversed parentheses; the text is quoted as it appears in the file.
-- **Provider keys rotate**: both keys used during development were revoked or hit their daily quota, so the LLM numbers below were produced with the keys available at the time and are labelled with their provider.
+- **Which provider produced a number**: evaluation runs are labelled with the exact provider and model (SovereignEG/Qwen3.8-27B-FP8); the live demo runs on active keys configured in Streamlit Secrets.
 
 ## Repo layout
 
@@ -206,7 +235,7 @@ never shows a blank page.
 scripts/clean_kb.py      PDF -> data/clean_kb.jsonl (+ reports/clean_kb_report.md)
 src/chunk.py             chunks with section + page
 scripts/build_index.py   embeddings -> FAISS, one file per provider
-src/rag.py               no-LLM retriever (BM25F + static e5 vectors)
+src/rag.py               no-LLM retriever (BM25F + char n-gram + static sentence vectors)
 src/rag_llm.py           hybrid retriever + LLM answer with code-mapped citations
 src/providers.py         SovereignEG / Gemini behind environment variables
 src/ui.py                answer-state and source-row helpers
