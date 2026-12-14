@@ -33,7 +33,7 @@ CACHE_DIR = ROOT / "data" / "cache" / "answers"
 LOG_DIR = ROOT / "data" / "logs"
 OUT_OF_SCOPE = "[OUT_OF_SCOPE]"
 PROMPT_VERSION = "3"      # part of the cache key: a prompt edit never serves an old answer
-SEMANTIC_THRESHOLD = 0.94
+SEMANTIC_THRESHOLD = 0.90
 
 SYSTEM = """You are the MLOps MENA community assistant. You answer from the passages given to you and nothing else.
 
@@ -156,7 +156,11 @@ class RagLLM:
     def _cache_put(self, key: str, payload: dict) -> None:
         (self.cache_dir / f"{key}.json").write_text(json.dumps(payload, ensure_ascii=False))
 
-    def _semantic_hit(self, vector: np.ndarray) -> dict | None:
+    @staticmethod
+    def _lang(text: str) -> str:
+        return "ar" if re.search(r"[\u0600-\u06FF]", text or "") else "en"
+
+    def _semantic_hit(self, vector: np.ndarray, question: str) -> dict | None:
         path = self.cache_dir / "semantic.jsonl"
         if not path.exists():
             return None
@@ -167,7 +171,10 @@ class RagLLM:
             except json.JSONDecodeError:
                 continue
         best, best_score = None, 0.0
+        lang = self._lang(question)
         for row in rows[-50:]:
+            if row.get("lang", lang) != lang:
+                continue
             score = float(np.dot(np.array(row["vec"], dtype="float32"), vector[0]))
             if score > best_score:
                 best, best_score = row, score
@@ -181,7 +188,7 @@ class RagLLM:
 
     def _semantic_put(self, question: str, vector: np.ndarray, key: str) -> None:
         with (self.cache_dir / "semantic.jsonl").open("a") as fh:
-            fh.write(json.dumps({"q": question, "key": key,
+            fh.write(json.dumps({"q": question, "key": key, "lang": self._lang(question),
                                  "vec": [round(float(x), 6) for x in vector[0]]}, ensure_ascii=False) + "\n")
 
     def _log(self, record: dict) -> None:
@@ -230,22 +237,29 @@ class RagLLM:
             return question
         convo = "\n".join(f"- {h}" for h in history[-4:])
         messages = [{"role": "system", "content":
-                     "Rewrite the follow-up question as one standalone question in the same language, "
-                     "using the conversation for the missing subject. Reply with the question only."},
+                     "Rewrite a follow-up question as one standalone question in the same language as the "
+                     "follow-up, replacing pronouns with what they refer to. Reply with the question only, "
+                     "no quotes, no explanation.\n"
+                     "Example:\nConversation:\n- كورس MLOps Practitioner بكام؟\n"
+                     "Follow-up: ومدته قد إيه؟\nAnswer: مدة كورس MLOps Practitioner قد إيه؟"},
                     {"role": "user", "content": f"Conversation:\n{convo}\n\nFollow-up: {question}"}]
         try:
-            rewritten = self.provider.chat(messages, max_tokens=80).strip()
+            rewritten = self.provider.chat(messages, max_tokens=80).strip().strip('"').strip()
         except ProviderError:
-            return question
-        return rewritten or question
+            rewritten = ""
+        if not rewritten or re.sub(r"\W+", "", rewritten) == re.sub(r"\W+", "", question):
+            topic = history[-1] if history else ""
+            return f"{topic} {question}".strip() if topic else question
+        return rewritten
 
     # ------------------------------------------------------------------- answering
     def answer(self, question: str, k: int = 5, max_tokens: int = 700,
                use_cache: bool = True, history: list[str] | None = None) -> dict:
+        asked = question
         question = self.standalone(question, history)
         vector = self._embed_question(question)
         if use_cache:
-            near = self._semantic_hit(vector)
+            near = self._semantic_hit(vector, question)
             if near:
                 near.update({"cached": True, "semantic": True, "question_used": question})
                 return near
@@ -304,7 +318,7 @@ class RagLLM:
         else:
             state = "answered"
         result = {"answer": clean, "refused": refused, "cited_pages": pages, "state": state,
-                  "question_used": question,
+                  "question_used": question, "question_asked": asked,
                   "sources": [{"section": h["chunk"]["section"], "page": h["chunk"]["page"],
                                "score": h["score"], "kind": h["chunk"]["kind"]} for h in hits],
                   "hits": hits, "provider": detail.get("provider", self.provider.name),
