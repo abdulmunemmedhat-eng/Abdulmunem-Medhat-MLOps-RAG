@@ -322,7 +322,7 @@ class RagLLM:
                 detail = detail2
         if refused:
             state = "out_of_scope"
-        elif UNPUBLISHED.search(clean):
+        elif UNPUBLISHED.search(clean) and not re.search(r"\d", clean):
             state = "unpublished"
         else:
             state = "answered"

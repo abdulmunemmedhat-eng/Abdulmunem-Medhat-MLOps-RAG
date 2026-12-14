@@ -10,12 +10,20 @@ import re
 CHANNEL_WORDS = ("discord", "whatsapp", "telegram", "hello@mlopsmena", "academy.mlopsmena.com/en/contact")
 
 
+UNPUBLISHED_RE = re.compile(r"غير منشور|غير معلن|مش منشور|not (?:yet )?published|not announced", re.I)
+
+
 def detect_state(answer: str, refused: bool) -> str:
-    """answered | unpublished | out_of_scope, decided from the answer text."""
-    text = answer or ""
+    """answered | unpublished | out_of_scope.
+
+    A card that answers from the file stays 'answered' even when it also notes one
+    unpublished detail: that caveat belongs inside the answer, not in a header that
+    contradicts it. 'unpublished' is only an answer with nothing but that statement.
+    """
+    text = (answer or "").strip()
     if refused:
         return "out_of_scope"
-    if re.search(r"غير منشور|غير معلن|مش منشور|not (?:yet )?published|not announced", text, re.I):
+    if UNPUBLISHED_RE.search(text) and not re.search(r"\d", text):
         return "unpublished"
     return "answered"
 

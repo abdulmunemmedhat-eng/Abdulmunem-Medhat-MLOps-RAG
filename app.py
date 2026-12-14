@@ -138,7 +138,13 @@ CITATION = re.compile(r"\[([^\[\]]{2,120}?—\s*page\s*\d+)\]|\[([^\[\]]{2,120}?
 SECTION_NUMBER = re.compile(r"^\s*\d+(?:\.\d+)*\s*[\.\)\-–]?\s*")
 # the trailing '.' belongs to the run: left outside, an RTL paragraph pushes it
 # to the wrong end of the line
-LATIN_RUN = re.compile(r"(\([A-Za-z][^()<>]{0,80}\)[.,]?|[A-Za-z][A-Za-z0-9&.\- ]{2,60}[.,]?)")
+# A run is a maximal stretch of one script. Splitting only at script boundaries
+# keeps Arabic words whole; each run gets its own isolated box so the browser
+# cannot re-order a Latin name inside an Arabic sentence.
+SCRIPT_RUN = re.compile(
+    r"[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]"
+    r"[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF\u064B-\u0652 0-9.,:()\-]*"
+    r"|[A-Za-z][A-Za-z0-9&.\-_/ ]*[A-Za-z0-9.]")
 
 
 def strip_section_number(section: str) -> str:
@@ -150,10 +156,14 @@ def isolate_latin(text: str) -> str:
     """Wrap Latin runs in an isolated span: in an RTL paragraph a bare ')' jumps
     to the wrong side of the name."""
     out, last = [], 0
-    for match in LATIN_RUN.finditer(text):
+    for match in SCRIPT_RUN.finditer(text):
+        piece = match.group(0)
+        if not piece.strip():
+            continue
         out.append(html.escape(text[last:match.start()]))
-        out.append('<span dir="ltr" style="unicode-bidi:isolate">'
-                   + html.escape(match.group(0)) + "</span>")
+        direction = "rtl" if re.search(r"[\u0600-\u06FF]", piece) else "ltr"
+        out.append(f'<span dir="{direction}" style="unicode-bidi:isolate">'
+                   + html.escape(piece) + "</span>")
         last = match.end()
     out.append(html.escape(text[last:]))
     return "".join(out)
