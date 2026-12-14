@@ -149,9 +149,14 @@ def strip_section_number(section: str) -> str:
 def isolate_latin(text: str) -> str:
     """Wrap Latin runs in an isolated span: in an RTL paragraph a bare ')' jumps
     to the wrong side of the name."""
-    return LATIN_RUN.sub(
-        r'<span dir="ltr" style="unicode-bidi:isolate">\1</span>',
-        html.escape(text))
+    out, last = [], 0
+    for match in LATIN_RUN.finditer(text):
+        out.append(html.escape(text[last:match.start()]))
+        out.append('<span dir="ltr" style="unicode-bidi:isolate">'
+                   + html.escape(match.group(0)) + "</span>")
+        last = match.end()
+    out.append(html.escape(text[last:]))
+    return "".join(out)
 
 
 def cited_sources(sources: list[dict], citations: list[str]) -> list[dict]:
@@ -192,6 +197,7 @@ def render_card(answer: str, state: str, arabic: bool, sources: list[dict],
     style = STATE_STYLE.get(state, STATE_STYLE["answered"])
     label = style["ar"] if arabic else style["en"]
     prose, citations = split_citations(answer or "")
+    citations = list(dict.fromkeys(citations))
     sources = cited_sources(sources, citations)
     align = "right" if arabic else "left"
     st.markdown(
