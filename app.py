@@ -170,7 +170,22 @@ def isolate_latin(text: str) -> str:
 
 
 def relevant_sources(sources: list[dict], answer: str, citations: list[str], limit: int = 2) -> list[dict]:
-    """Passages that carry a word or a number from the answer, cited ones first."""
+    """Only the passages the answer actually cited; word overlap is the fallback.
+
+    The panel used to show the top retrieved passages, which is not what the answer
+    used: on a certificate question it listed a Kubernetes section from page 9.
+    """
+    picked = []
+    for cite in citations:
+        m = re.search(r"(\d+)\s*$", cite)
+        if not m:
+            continue
+        page = int(m.group(1))
+        match = next((src for src in sources if src.get("page") == page), None)
+        if match is not None and match not in picked:
+            picked.append(match)
+    if picked:
+        return unique_sources(picked, limit)
     words = {w for w in re.findall(r"[\w\u0621-\u064a]{3,}", (answer or "").lower())}
     numbers = set(re.findall(r"\d[\d.,]*", answer or ""))
     scored = []

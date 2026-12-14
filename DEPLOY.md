@@ -23,8 +23,13 @@ Both modes use the same corpus and chunks. The sidebar names the mode: `sovereig
    ```
 
    The app copies Secrets into the environment at start-up (`load_secrets()` in `app.py`), strips
-   quotes and whitespace, and reads `SOVEREIGN_API_KEY`, `SOVEREIGN_BASE_URL`, `SOVEREIGN_EMBED_MODEL`,
-   `SOVEREIGN_CHAT_MODEL`, `GEMINI_API_KEY`, `GEMINI_EMBED_MODEL`, `GEMINI_CHAT_MODEL`, `PROVIDER`.
+   quotes and whitespace, and reads the same names the README lists: `SOVEREIGN_API_KEY`,
+   `SOVEREIGN_BASE_URL`, `SOVEREIGN_EMBED_MODEL`, `SOVEREIGN_CHAT_MODEL`, `GEMINI_API_KEY`,
+   `GEMINI_EMBED_MODEL`, `GEMINI_CHAT_MODEL`, `PROVIDER`, `PROVIDER_MIN_INTERVAL`.
+
+   SovereignEG is the default provider: leave `PROVIDER` unset and it is used whenever its key
+   exists. Gemini is the documented fallback (per-model daily limits on its free tier), used
+   only when its key is present and SovereignEG fails.
    A key pasted with quotes or a trailing newline is handled.
 7. Leave Secrets empty to stay in extractive mode. If a key is set but the provider call fails,
    the sidebar's **«ليه الاستخراجي؟»** expander shows which secret names were seen and the exact

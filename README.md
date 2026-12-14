@@ -3,7 +3,7 @@
 A retrieval-augmented assistant that answers questions about the MLOps MENA community from its own knowledge base, with a citation on every answer. Two branches:
 
 - **`main` (this branch): the LLM version.** Hybrid retrieval, then an LLM writes the answer in the language of the question and cites `[section — page N]`.
-- **[`no-llm`](https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/tree/no-llm): the bonus version.** Same corpus, same chunks, same BM25F, but the dense channel is a local e5-small model (384 dims) instead of the API's embeddinggemma (768); no model writes the answer, it is extracted from the best sentence. No API key needed at all.
+- **[`no-llm`](https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/tree/no-llm): the bonus version.** Same corpus and same chunks, different retrieval stack: lexical BM25F + character n-grams + static sentence vectors, where `main` runs FAISS dense + BM25F. No model writes the answer, it is extracted from the best sentence. No API key needed at all.
 
 Both branches are measured on the same question sets; the tables below come from real runs, not estimates.
 
@@ -12,9 +12,9 @@ Both branches are measured on the same question sets; the tables below come from
 | branch | what it is | needs a key |
 |---|---|---|
 | `main` (this branch) | hybrid retrieval + LLM answer with citations | yes (SovereignEG or Gemini) |
-| [`no-llm`](https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/tree/no-llm) | same corpus, same chunks, same BM25F; **dense retrieval differs** (local e5-small, 384 dims, instead of the API's embeddinggemma, 768), extractive answer only | no |
+| [`no-llm`](https://github.com/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/tree/no-llm) | same corpus, same chunks; **retrieval differs**: lexical BM25F + char n-gram + static sentence vectors (no FAISS dense channel), extractive answer only | no |
 
-Same questions, both branches (the dense channel differs, so this compares two systems, not one system with a switch): no-LLM scores 25/30 · 5/17 · 1/5 · 4/10 on questions30, holdout15, traps5 and blind10; the LLM numbers are in the table below. The `no-llm` branch's README carries the comparison from its side.
+Same questions, both branches (main is FAISS dense + BM25F hybrid, no-llm is BM25F + char n-gram, so this compares two systems, not one system with a switch): no-LLM scores 25/30 · 5/17 · 1/5 · 4/10 on questions30, holdout15, traps5 and blind10; the LLM numbers are in the table below. The `no-llm` branch's README carries the comparison from its side.
 
 ## Architecture
 
@@ -123,6 +123,8 @@ Pass definition, written before the numbers (`eval/run_llm.py`, `eval/grade_rule
 | holdout (17 questions, Egyptian Arabic heavy) | 5/17 | 11/17 | 12/17 |
 | traps (5 questions) | 1/5 | 2/5 | 4/5 |
 | blind10 | 4/10 | 9/10 | 9/10 |
+
+Strict counts a pass only when the expected fact is right and a cited page is one of the expected pages; widened is the same answer read generously (any spelling of a number, a synonym group, or a correct "not published" answer on an unpublished-fact trap), and both are printed so the gap is visible.
 
 Reading the traps column: strict means the answer refuses and names a community channel. z01 answers correctly under rule 2a (the course exists, its price is not published) but names no channel, so it fails strict and passes widened. The two remaining strict failures in questions30 (`t07`, `t09`) are retrieval misses: the expected page never reaches the top 5.
 
