@@ -79,7 +79,14 @@ SECRETS_SEEN = load_secrets()
 
 @st.cache_resource(show_spinner=False)
 def get_rag() -> Rag:
-    return Rag(use_dense=False, use_static_vectors=True)
+    """The extractive answerer. Its precomputed vectors are tied to one corpus: if the
+    corpus was rebuilt without them, BM25 alone still answers instead of the app
+    failing on a stale .npy file."""
+    try:
+        return Rag(use_dense=False, use_static_vectors=True)
+    except Exception as exc:                      # noqa: BLE001 - never crash the page
+        print(f"[warn] static vectors unavailable ({exc}); extractive answers use BM25 only")
+        return Rag(use_dense=False, use_static_vectors=False)
 
 
 @st.cache_resource(show_spinner=False)
