@@ -30,7 +30,11 @@ from .rag import BM25, tokenize
 
 ROOT = Path(__file__).resolve().parent.parent
 INDEX_DIR = ROOT / "data" / "index"
-CACHE_DIR = ROOT / "data" / "cache" / "answers"
+# The cache lives under a version directory: bumping it makes every file written by
+# an older build unreachable, which is the only way to retire entries on a host whose
+# filesystem survives a restart (the repo does not track data/cache).
+CACHE_VERSION = "v7"
+CACHE_DIR = ROOT / "data" / "cache" / "answers" / CACHE_VERSION
 LOG_DIR = ROOT / "data" / "logs"
 OUT_OF_SCOPE = "[OUT_OF_SCOPE]"
 PROMPT_VERSION = "3"      # part of the cache key: a prompt edit never serves an old answer
