@@ -35,6 +35,10 @@ ENV_KEYS = ["PROVIDER", "SOVEREIGN_API_KEY", "SOVEREIGN_BASE_URL", "SOVEREIGN_EM
 # from the file instead of leaving the reader waiting. Normal answers take 6-35 s.
 LLM_TIMEOUT = 45.0
 
+# The provider exception is for whoever fixes the deployment, never for a reader:
+# DEBUG_ERRORS=1 in the environment turns it on, and it is off by default.
+SHOW_ERRORS = os.environ.get("DEBUG_ERRORS", "").strip() in ("1", "true", "yes")
+
 
 def _clean(value) -> str:
     """Secrets are pasted by hand: strip spaces, newlines and wrapping quotes."""
@@ -466,7 +470,8 @@ if prompt:
                     payload["sources"], payload["passage"], payload["mode"])
         if payload.get("extras"):
             with st.expander(AR["closest"] if payload["arabic"] else EN["closest"]):
-                if fell_back and llm is not None and st.session_state.get("llm_error"):
+                if (fell_back and llm is not None and SHOW_ERRORS
+                        and st.session_state.get("llm_error")):
                     # why the answer is not written: the exact exception, for whoever
                     # has to fix the provider or the key
                     st.caption(f"llm error: {st.session_state['llm_error']}")
