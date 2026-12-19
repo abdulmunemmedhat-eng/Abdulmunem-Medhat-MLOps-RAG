@@ -398,7 +398,14 @@ class RagLLM:
         for n, hit in enumerate(hits, start=1):
             c = hit["chunk"]
             passages.append(f"[{n}]\n{c['text']}")
-        system = SYSTEM.format(marker=OUT_OF_SCOPE, channels="\n".join(self.channels) or "- none listed")
+        # The language is decided by the question alone. The passages are bilingual, so
+        # leaving it to the model let an Arabic passage pull an English question into
+        # Arabic; this line names the language the reader asked in.
+        lang_rule = ("\n\nLANGUAGE: the reader asked in Arabic. Write the whole answer in Arabic."
+                     if self._lang(question) == "ar" else
+                     "\n\nLANGUAGE: the reader asked in English. Write the whole answer in English.")
+        system = (SYSTEM.format(marker=OUT_OF_SCOPE,
+                                channels="\n".join(self.channels) or "- none listed") + lang_rule)
         messages = [{"role": "system", "content": system},
                     {"role": "user", "content": "Passages:\n" + "\n\n".join(passages)
                                                 + f"\n\nQuestion: {question}"}]

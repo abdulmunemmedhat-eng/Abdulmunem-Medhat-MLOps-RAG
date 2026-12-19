@@ -2,7 +2,7 @@
   "set": "questions30.jsonl",
   "n": 30,
   "pass": 22,
-  "avg_latency_s": 4.7,
+  "avg_latency_s": 3.2,
   "model": "SovereignEG/Qwen3.8-27B-FP8",
   "embed": "SovereignEG/embeddinggemma-300m"
 }

@@ -143,16 +143,19 @@ Pass definition, written before the numbers (`eval/run_llm.py`, `eval/grade_rule
 
 ### Measured on the current code (SovereignEG, `SovereignEG/Qwen3.8-27B-FP8`, 48 chunks)
 
-The LLM row is the run recorded in `reports/eval_llm_30.md` on 19 Dec 2026, after the
-answer path was given a 42 s budget and a short fallback message. Three of the eight
-misses answer correctly but phrase the fact in Arabic where the expected value is
-English (t07, t08, t10), one answers an English question in Arabic (u11), and four
-are retrieval misses (t03, t09, u02, u09). The strict grader counts the first four as
-failures; the widened reading gives 24/30.
+The LLM row is the run recorded in `reports/eval_llm_30.md` on 19 Dec 2026, on the
+48-chunk corpus with the answer path's 42 s budget, the short fallback message, the
+near-duplicate cache off and the answer language taken from the question alone. Eight
+of the thirty miss the strict grader: t03 and t09 refuse an in-scope question (the
+refund timing and the tool-guide count), t06, t07, t08 and t10 state the right fact in
+the wrong language or with a wrong detail (t07 says the certificate is bilingual where
+the file says English only), u11 answers an English question in English but phrases
+the fact differently from the expected string, and u13 misses on wording. None of the
+eight is an out-of-scope question answered as if in scope.
 
 | set | no-LLM | LLM strict | LLM widened |
 |---|---|---|---|
-| questions30 (4 out of scope) | 25/30 | **22/30** | 24/30 |
+| questions30 (4 out of scope) | 25/30 | **22/30** | 23/30 |
 | holdout17 (17 questions, Egyptian Arabic heavy) | 5/17 | 11/17 | 12/17 |
 | traps (5 questions) | 1/5 | 2/5 | 4/5 |
 | blind10 | 4/10 | 9/10 | 9/10 |
