@@ -197,7 +197,9 @@ def ask_llm(llm, prompt: str, history: list[str]) -> dict:
         # produced it (a refund answer that had the previous question in front of it was
         # served again and again). The cache stays available for the offline eval, which
         # asks questions with no history.
-        return pool.submit(llm.answer, prompt, history=history, use_cache=False
+        # A question asked with no context can use the answer cache; one asked inside a
+        # conversation cannot, because the answer depends on what came before it.
+        return pool.submit(llm.answer, prompt, history=history, use_cache=not history
                            ).result(timeout=LLM_TIMEOUT)
     except FutureTimeout as exc:
         raise TimeoutError(f"no answer within {LLM_TIMEOUT:.0f}s") from exc
@@ -442,8 +444,12 @@ if prompt:
             # Only the last thing the user asked, and only so a follow-up that points
             # back at it can be rewritten. An assistant answer never enters the prompt:
             # that is how a previous topic leaked into the next question.
-            history = [m["content"] for m in st.session_state.messages[:-1]
-                       if m.get("role") == "user"][-1:]
+            # Only a short follow-up needs what came before it. A full question is
+            # answered on its own, which also keeps it eligible for the answer cache:
+            # context in the prompt is what made a cached answer wrong.
+            history = ([m["content"] for m in st.session_state.messages[:-1]
+                        if m.get("role") == "user"][-1:]
+                       if len(prompt.split()) <= 5 else [])
             # a visible status while the provider works: the answer can take half a
             # minute, and an idle page looks broken
             asked_arabic = bool(re.search(r"[\u0600-\u06FF]", prompt))
