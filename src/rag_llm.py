@@ -280,6 +280,15 @@ class RagLLM:
                use_cache: bool = True, history: list[str] | None = None) -> dict:
         asked = question
         question = self.standalone(question, history)
+        key = self._cache_key(question, k)
+        if use_cache:
+            # the same question word for word: answer it without a provider round-trip.
+            # The embedding that used to run first costs 1-30 s on its own, and a
+            # cache hit has nothing else to wait for.
+            cached = self._cache_get(key)
+            if cached:
+                cached["cached"] = True
+                return cached
         vector = self._embed_question(question)
         if use_cache:
             near = self._semantic_hit(vector, question)
@@ -295,6 +304,7 @@ class RagLLM:
         messages = [{"role": "system", "content": system},
                     {"role": "user", "content": "Passages:\n" + "\n\n".join(passages)
                                                 + f"\n\nQuestion: {question}"}]
+        key = self._cache_key(question, k)
         key = self._cache_key(question, k)
         if use_cache:
             cached = self._cache_get(key)

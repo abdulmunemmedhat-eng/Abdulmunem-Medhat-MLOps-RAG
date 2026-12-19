@@ -36,7 +36,9 @@ class RateLimited(ProviderError):
 # The Student plan allows 20 requests per minute across the organisation, so the
 # client paces itself instead of collecting 429s. Override with
 # PROVIDER_MIN_INTERVAL (seconds) if the plan changes.
-_PACE = float(os.environ.get("PROVIDER_MIN_INTERVAL", "4.0"))
+# 1.5 s = 40 requests/minute: the key's dashboard shows a 1,000/min limit, and a
+# question costs 2-3 requests, so the old 4 s was adding ~10 s of pure waiting.
+_PACE = float(os.environ.get("PROVIDER_MIN_INTERVAL", "1.5"))
 _pace_lock = threading.Lock()
 _last_call = [0.0]
 
@@ -122,9 +124,16 @@ class SovereignProvider(Provider):
     def chat_detailed(self, messages: list[dict], max_tokens: int = 700,
                       temperature: float = 0.0) -> dict:
         _pace_wait()
-        data = _post(f"{self.base}/chat/completions",
-                     {"model": self.chat_model, "messages": messages,
-                      "max_tokens": max_tokens, "temperature": temperature}, self._headers())
+        payload = {"model": self.chat_model, "messages": messages,
+                   "max_tokens": max_tokens, "temperature": temperature}
+        # The default chat model is a reasoning model: left on, it spends ~1,300
+        # reasoning characters before writing, which is most of a 10-20 s answer.
+        # "none" keeps the same model and the same prompt; set
+        # SOVEREIGN_REASONING_EFFORT (low/medium/high) or empty to turn thinking back on.
+        effort = os.environ.get("SOVEREIGN_REASONING_EFFORT", "none").strip()
+        if effort:
+            payload["reasoning_effort"] = effort
+        data = _post(f"{self.base}/chat/completions", payload, self._headers())
         choice = (data.get("choices") or [{}])[0]
         message = choice.get("message") or {}
         return {"text": (message.get("content") or "").strip(),
