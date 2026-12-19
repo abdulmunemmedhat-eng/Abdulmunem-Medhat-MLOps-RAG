@@ -371,6 +371,11 @@ class RagLLM:
             return question
         if not self.REFERENCE.search(question):
             return question
+        if len(question.split()) >= 5:
+            # A full question is already standalone. The rewrite used to glue the last
+            # question on top of it, and the answer then opened by addressing the
+            # previous topic (the refund answer started with the founding year).
+            return question
         convo = "\n".join(f"- {h}" for h in history[-4:])
         messages = [{"role": "system", "content":
                      "Rewrite a follow-up question as one standalone question in the same language as the "
@@ -388,8 +393,13 @@ class RagLLM:
         except ProviderError:
             rewritten = ""
         if not rewritten or re.sub(r"\W+", "", rewritten) == re.sub(r"\W+", "", question):
-            topic = history[-1] if history else ""
-            return f"{topic} {question}".strip() if topic else question
+            # Only a genuinely short follow-up borrows the previous question as context.
+            # A full question that happens to match the reference pattern must go to the
+            # model on its own: gluing the last question on top of it made the answer
+            # start by addressing the previous topic.
+            if len(question.split()) <= 5 and history:
+                return f"{history[-1]} {question}".strip()
+            return question
         return rewritten
 
     # ------------------------------------------------------------------- answering

@@ -418,7 +418,10 @@ for message in st.session_state.messages:
         else:
             st.markdown(message["content"])
 
-prompt = st.session_state.pop("pending", None) or st.chat_input(AR["placeholder"])
+# The input must be drawn on every run: `pending or st.chat_input(...)` short-circuits,
+# so clicking an example skipped the widget call and the box vanished from the page.
+typed = st.chat_input(AR["placeholder"])
+prompt = st.session_state.pop("pending", None) or typed
 if prompt:
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
