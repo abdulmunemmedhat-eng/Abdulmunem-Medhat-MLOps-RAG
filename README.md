@@ -56,7 +56,7 @@ Same corpus, same chunks, same questions; the only difference is how the answer 
 | traps5 (must refuse) | 1/5 | 2/5 strict · **4/5** widened |
 | blind10 | 4/10 | **9/10** |
 | cost per answer | $0, no key | $0 on the free tier, one embedding + one chat request |
-| latency | ~0.2 s | ~4–8 s |
+| latency | ~0.2 s | ~15-35 s on the free tier (measured on the live demo), 6 s when the answer is cached |
 | answer shape | quoted sentence, always from the file | written answer in the question's language, cited |
 
 What the numbers say: extraction is competitive on English questions and cheap, but it
