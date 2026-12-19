@@ -31,7 +31,7 @@ ENV_KEYS = ["PROVIDER", "SOVEREIGN_API_KEY", "SOVEREIGN_BASE_URL", "SOVEREIGN_EM
 
 # A provider that has not answered by then counts as down: the question is answered
 # from the file instead of leaving the reader waiting. Normal answers take 6-35 s.
-LLM_TIMEOUT = 75.0
+LLM_TIMEOUT = 45.0
 
 
 def _clean(value) -> str:
@@ -100,6 +100,7 @@ AR = {
     "passage": "المقطع الأصلي من الملف",
     "extractive": "إجابة استخراجية (بدون مفتاح)",
     "fallback": "الموديل مش متاح دلوقتي — دي إجابة مستخرجة من الملف على طول، من غير صياغة.",
+    "fetching": "بجيب الإجابة من الملف...",
 }
 EN = {
     "clear": "Clear chat",
@@ -107,6 +108,7 @@ EN = {
     "sources": "Sources",
     "passage": "Source passage from the PDF",
     "fallback": "The model is unavailable right now - this is a direct extraction from the file, not a written answer.",
+    "fetching": "Fetching the answer...",
 }
 
 EXAMPLES = [
@@ -362,9 +364,13 @@ if prompt:
             # short follow-up like "ومدته قد إيه؟" is rewritten into a standalone
             # question in src/rag_llm.py before retrieval
             history = [m["content"] for m in st.session_state.messages[-5:-1]]
-            res = ask_llm(llm, prompt, history)
+            # a visible status while the provider works: the answer can take half a
+            # minute, and an idle page looks broken
+            asked_arabic = bool(re.search(r"[\u0600-\u06FF]", prompt))
+            with st.spinner(AR["fetching"] if asked_arabic else EN["fetching"]):
+                res = ask_llm(llm, prompt, history)
             payload = {"content": res["answer"] or "…", "state": res.get("state") or detect_state(res["answer"], res["refused"]),
-                       "arabic": bool(re.search(r"[\u0600-\u06FF]", prompt)),
+                       "arabic": asked_arabic,
                        "sources": [{"section": h["chunk"]["section"], "page": h["chunk"]["page"],
                                     "_text": h["chunk"].get("text", "")} for h in res.get("hits", [])],
                        "passage": (res["hits"][0]["chunk"]["text"] if res.get("hits") else ""),
