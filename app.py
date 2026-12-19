@@ -449,7 +449,7 @@ if prompt:
             # context in the prompt is what made a cached answer wrong.
             history = ([m["content"] for m in st.session_state.messages[:-1]
                         if m.get("role") == "user"][-1:]
-                       if len(prompt.split()) <= 5 else [])
+                       if len(prompt.split()) <= 4 else [])
             # a visible status while the provider works: the answer can take half a
             # minute, and an idle page looks broken
             asked_arabic = bool(re.search(r"[\u0600-\u06FF]", prompt))
