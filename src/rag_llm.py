@@ -35,6 +35,7 @@ LOG_DIR = ROOT / "data" / "logs"
 OUT_OF_SCOPE = "[OUT_OF_SCOPE]"
 PROMPT_VERSION = "3"      # part of the cache key: a prompt edit never serves an old answer
 DISPLAY_VERSION = "3"     # part of the cache key: a display change retires answers too
+DUP_MARK = re.compile(r"duplicate paste|pasted again", re.I)
 SEMANTIC_THRESHOLD = float(os.environ.get("SEMANTIC_CACHE_THRESHOLD", "0"))
 # 0 disables the near-duplicate cache: a 0.90 cosine can pair two different
 # questions and serve an answer about the wrong topic.
@@ -200,6 +201,13 @@ class RagLLM:
             if scores[idx] <= 0:
                 continue
             fused[idx] += 1.0 / (60 + rank + 1)
+        # The file marks two sections as pasted duplicates of an earlier one. They stay
+        # in the index (their Arabic rows carry facts the English original restates
+        # differently), but a copy must never outrank the original it copies.
+        for idx in list(fused):
+            chunk = self.chunks[idx]
+            if DUP_MARK.search(chunk.get("section", "")) or DUP_MARK.search(chunk["text"][:200]):
+                fused[idx] *= 0.85
         top = sorted(fused.items(), key=lambda kv: -kv[1])[:k]
         return [{"chunk": self.chunks[i], "score": round(s, 5),
                  "dense_rank": (dense.index(i) + 1) if i in dense else None,

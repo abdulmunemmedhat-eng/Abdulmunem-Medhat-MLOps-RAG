@@ -143,9 +143,16 @@ Pass definition, written before the numbers (`eval/run_llm.py`, `eval/grade_rule
 
 ### Measured on the current code (SovereignEG, `SovereignEG/Qwen3.8-27B-FP8`, 48 chunks)
 
+The LLM row is the run recorded in `reports/eval_llm_30.md` on 19 Dec 2026, after the
+answer path was given a 42 s budget and a short fallback message. Three of the eight
+misses answer correctly but phrase the fact in Arabic where the expected value is
+English (t07, t08, t10), one answers an English question in Arabic (u11), and four
+are retrieval misses (t03, t09, u02, u09). The strict grader counts the first four as
+failures; the widened reading gives 24/30.
+
 | set | no-LLM | LLM strict | LLM widened |
 |---|---|---|---|
-| questions30 (4 out of scope) | 25/30 | 25/30 | 27/30 |
+| questions30 (4 out of scope) | 25/30 | **22/30** | 24/30 |
 | holdout17 (17 questions, Egyptian Arabic heavy) | 5/17 | 11/17 | 12/17 |
 | traps (5 questions) | 1/5 | 2/5 | 4/5 |
 | blind10 | 4/10 | 9/10 | 9/10 |

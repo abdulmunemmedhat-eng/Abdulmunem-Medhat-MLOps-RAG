@@ -67,7 +67,11 @@ def main() -> None:
 
         def ask(item):
             started = time.time()
-            res = rag.answer(item["q"], max_tokens=450)
+            try:
+                res = rag.answer(item["q"], max_tokens=450)
+            except Exception as exc:              # noqa: BLE001 - one failure must not end the run
+                res = {"answer": f"[provider error: {type(exc).__name__}]", "refused": True,
+                       "cited_pages": [], "state": "error", "sources": [], "hits": []}
             row = build_row(item, res, time.time() - started)
             with lock:
                 with partial.open("a") as fh:

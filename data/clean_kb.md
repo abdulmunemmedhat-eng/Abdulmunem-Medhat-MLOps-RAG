@@ -319,6 +319,59 @@ existing systems, deployment & handover, stakeholder communication, end-to-end c
 Assignments + final project + certificate.
 
 
+## 6. Courses  (page 10)
+
+6. Courses (DUPLICATE paste - from the Arabic page?)
+
+2026-06-12 درس المستوى (self-paced) كورس ال:MLOps Practitioner مجانى, بالسرعة اللى تناسبك
+
+إلى.Mid شهادة حضور (Certificate of Attendance) بتطلع أوتوماتيك لما تتفرج على كل الفيديوهات المطلوبة
+
+وتجيب %80 أو أكترفيكويزكلسيشن. عدد المسجلين 54
+
+كورس Deployed Engineer (FDE) 6:Forward أسابيع, 5 ساعات في الأسبوع, Mid إلى Senior السعر 5000
+
+ج.م. التقديم مفتوح.
+
+EGP 6:LLMOps: أسابيع × 5 ساعات أسبوعيا السعر Running LLM Systems in Production كورس
+
+5000 فيه labs أسبوعية ومشروع نهائي وشهادة. بيغطي: نشرتطبيق LLM ورا API الاختيار بين hosted APIs و
+
+self-hosted models evaluation sets ال tracing وال monitoring وال alerting وتقدير وتقليل التكلفة.
+
+The MLOps Practitioner course - free, self paced, 12 lessons, cert of attendance when you finish required
+
+videos + quiz >= 80 %. Instructor Aya Nasser.
+
+LLM Ops program - 6 weeks, 5 hours/week, 5000 EGP. Hosted vs self-hosted, eval sets,
+
+tracing/monitoring/alerting, cost.
+
+Other courses mentioned around the community
+
+AI Architecture Design - free live course by Eng. Sameh Amin, 6 live sessions. Session 6 "RAG
+
+Evaluation & GPU Capacity Planning" was published on YouTube on 2026-12-08. AI" ((سلسلة
+
+"Architecture Design - Eng Sameh على يوتيوب)
+
+Kubernetes Mastery - paid, "coming soon" on the academy; a "K8s Mastery Course" playlist exists on
+
+6.3 Learning paths
+
+MLOps Engineer path - 12 steps, all free recordings: (1(MLOps Course Guide(2) MLOps #1 From
+
+Notebook to Production-Ready ML Code (3(Hands-on FastAPI and backend for MLOps(4) Hands-on
+
+Docker (5(MLOps #2 MLflow, DVC & GitHub Actions(6(Hands-on CI/CD pipelines)7) MLOps #3 Model
+
+Serving at Scale (8(K8s Deployment Strategies Part 1(9(Part 2)10) MLOps #4 Observability and Drift
+
+Detection (11(Prometheus & Grafana Part 1(12) Final project submission.
+
+Kubernetes for ML path - 4 steps. Production Python for MLOps path - 4 steps.
+
+
 ## 7. Roadmaps / خرائط التعلم  (page 11)
 
 7. Roadmaps / خرائط التعلم
@@ -541,6 +594,17 @@ Consultations: cancel at least 24 hours before the call for a full refund, or mo
 with the same expert. Later cancellations and missed calls are not refunded.
 
 Refunds go back to the original payment method (card, InstaPay, mobile wallet) within 14 days of the
+
+
+## 12. Policies - Refunds  (page 17)
+
+12. Policies - Refunds (pasted again from Arabic page)
+
+الكورسات المدفوعة: استرداد كامل في أي وقت قبل بداية الكورس. بعد البداية: استرداد كامل لو لغيت خلال 7 أيام من أول
+
+سيشن ((وللكورسات:self-paced خلال 7 أيام من التسجيل)) بشرط ما تكونش الشهادة اتصدرت. بعد كده مفيش استرداد,
+
+ومن غيرأي رسوم. لو الأكاديمية لغت الكورس أو أجلته أكترمن 14 يوم: استرداد كامل. الاستشارات: الإلغاء قبل 24 ساعة على
 
 
 ## Code of conduct (summary)  (page 17)

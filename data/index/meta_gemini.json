@@ -3,7 +3,7 @@
   "embed_model": "gemini-embedding-001",
   "index_file": "data/index/faiss_gemini.bin",
   "dim": 3072,
-  "count": 45,
-  "corpus_hash": "0d17e913d17dbf704cace5c7a5eace18",
+  "count": 48,
+  "corpus_hash": "b677019bbd70e908ca73f2f9d77e4b82",
   "built_from": "data/clean_kb.jsonl"
 }

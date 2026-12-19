@@ -332,25 +332,6 @@ def main() -> None:
         seen.append(b)
     blocks = kept
 
-    # 2b. drop a whole section that the file itself labels as a duplicate paste, when
-    # the original section is still there. The messy file marks these in the heading
-    # ("6. Courses (DUPLICATE paste - from the Arabic page?)"), and keeping them puts
-    # the copy ahead of the real table in the index.
-    dup_mark = re.compile(r"duplicate paste|pasted again", re.I)
-    groups: dict[tuple[str, int], list] = {}
-    for b in blocks:
-        groups.setdefault(((b.section or "").strip(), b.page), []).append(b)
-    drop_groups = set()
-    for key, group in groups.items():
-        head = next((g.text for g in group if g.text.strip()), "")
-        if dup_mark.search(head) or dup_mark.search(key[0]):
-            drop_groups.add(key)
-    if drop_groups:
-        for key in sorted(drop_groups):
-            log("drop_duplicate_section", section=key[0], page=key[1],
-                rows=len(groups[key]))
-        blocks = [b for b in blocks if ((b.section or "").strip(), b.page) not in drop_groups]
-
     # 3. text-level repairs
     for b in blocks:
         if b.section:
@@ -387,15 +368,10 @@ def main() -> None:
     OUT_JSONL.parent.mkdir(parents=True, exist_ok=True)
     records = []
     for b in blocks:
-        # The citation page must be one the block actually sits on: a merged table can
-        # carry pages=[4] while its first block was labelled 3, and a citation from the
-        # wrong page is worse than no citation.
-        pages = b.pages or [b.page]
-        page = b.page if (b.page in pages) else pages[0]
         records.append({"section_title": clean_title(b.section or "Front matter"),
                         "section_no": b.section_no,
-                        "page_number": page,
-                        "pages": pages,
+                        "page_number": b.page,
+                        "pages": b.pages or [b.page],
                         "kind": b.kind,
                         "text": b.text.strip()})
     OUT_JSONL.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in records))
