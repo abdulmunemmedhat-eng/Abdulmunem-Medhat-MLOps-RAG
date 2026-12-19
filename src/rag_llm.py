@@ -44,8 +44,8 @@ SEMANTIC_THRESHOLD = float(os.environ.get("SEMANTIC_CACHE_THRESHOLD", "0"))
 # call gets its own deadline; the answer moves on with the passages it already has.
 # One question must finish inside this, whatever the retries do: the app cuts the
 # request at 45 s and an answer that arrives after that is no answer at all.
-REQUEST_BUDGET = float(os.environ.get("REQUEST_BUDGET", "38"))
-CHAT_DEADLINE = float(os.environ.get("PRIMARY_CHAT_DEADLINE", "20"))
+REQUEST_BUDGET = float(os.environ.get("REQUEST_BUDGET", "42"))
+CHAT_DEADLINE = float(os.environ.get("PRIMARY_CHAT_DEADLINE", "36"))
 EMBED_DEADLINE = float(os.environ.get("PRIMARY_EMBED_DEADLINE", "9"))
 REWRITE_DEADLINE = float(os.environ.get("PRIMARY_REWRITE_DEADLINE", "10"))
 
