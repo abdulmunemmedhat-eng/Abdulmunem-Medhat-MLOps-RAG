@@ -342,6 +342,10 @@ def render_card(answer: str, state: str, arabic: bool, sources: list[dict],
 with st.sidebar:
     st.markdown('<h3 dir="rtl" style="text-align:right;margin-bottom:0.2rem">مساعد '
                 '<span dir="ltr">MLOps MENA</span></h3>', unsafe_allow_html=True)
+    # what this process actually loaded: a stale container is otherwise invisible,
+    # and it can answer from an old index while the repo says something else
+    _rag_info = get_rag()
+    st.caption(f"index: {len(_rag_info.chunks)} chunks")
     st.markdown('<div dir="rtl" style="text-align:right;color:#4b5563;font-size:0.85rem;'
                 'margin-bottom:0.8rem">' + AR["caption"] + "</div>", unsafe_allow_html=True)
     llm = get_llm()
