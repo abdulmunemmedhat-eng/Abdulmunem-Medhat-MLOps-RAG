@@ -466,6 +466,10 @@ if prompt:
                     payload["sources"], payload["passage"], payload["mode"])
         if payload.get("extras"):
             with st.expander(AR["closest"] if payload["arabic"] else EN["closest"]):
+                if fell_back and llm is not None and st.session_state.get("llm_error"):
+                    # why the answer is not written: the exact exception, for whoever
+                    # has to fix the provider or the key
+                    st.caption(f"llm error: {st.session_state['llm_error']}")
                 for extra in payload["extras"]:
                     st.markdown(f"**{extra['section']}** — page {extra['page']}")
                     st.caption(extra["text"].replace("\n", " "))
