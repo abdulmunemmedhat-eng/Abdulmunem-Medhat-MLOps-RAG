@@ -16,6 +16,7 @@ from __future__ import annotations
 import html
 import os
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 
 import streamlit as st
@@ -118,6 +119,26 @@ EXAMPLES = [
     "What is the refund policy for paid courses?",
     "How long does the Basic MLOps Engineer roadmap take?",
 ]
+
+# Optional warm start (PREWARM=1, off by default so the Streamlit deployment is
+# untouched): answer the sidebar examples once in a background thread, so the first
+# visitor gets them from the answer cache instead of paying for a provider call.
+# The thread only touches the answerer and the cache files, never Streamlit.
+def _prewarm(llm) -> None:
+    for question in EXAMPLES:
+        try:
+            llm.answer(question)
+        except Exception:                     # noqa: BLE001 - a warm start must never raise
+            pass
+
+
+@st.cache_resource(show_spinner=False)
+def _prewarm_once() -> bool:
+    """Runs one thread per process, not one per session."""
+    llm = get_llm()
+    if llm is not None:
+        threading.Thread(target=_prewarm, args=(llm,), daemon=True).start()
+    return True
 
 st.session_state.setdefault("messages", [])
 
@@ -315,6 +336,8 @@ with st.sidebar:
     st.markdown('<div dir="rtl" style="text-align:right;color:#4b5563;font-size:0.85rem;'
                 'margin-bottom:0.8rem">' + AR["caption"] + "</div>", unsafe_allow_html=True)
     llm = get_llm()
+    if os.environ.get("PREWARM", "").strip().lower() in ("1", "true", "yes"):
+        _prewarm_once()
     if llm is not None:
         st.markdown(f'<div dir="ltr" style="font-size:0.78rem;color:#6b7280">'
                     f'{llm.provider.name} · {getattr(llm.provider, "chat_model", "")}</div>',
