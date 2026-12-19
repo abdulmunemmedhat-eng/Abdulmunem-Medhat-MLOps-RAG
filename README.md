@@ -226,8 +226,9 @@ unavailable and this is a direct extraction from the file.
 **The demo sleeps.** Community Cloud puts a public app to sleep after 12 hours without visitors, so
 on presentation day open the URL a minute early. If the page offers a wake button, press it and give
 the app about 30 seconds to start (measured: ~30 s from wake to the chat box appearing). A fresh
-answer then takes roughly 15-35 s on the free tier (client pacing plus two provider round-trips); the
-same question again comes back instantly from the answer cache.
+answer then takes about 5-20 s (two provider round-trips; the host's link to the provider is the
+variable), and the same question again comes back from the answer cache in about 2 s, with no provider
+call at all.
 
 ## Known limitations
 
