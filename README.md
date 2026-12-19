@@ -146,16 +146,17 @@ Pass definition, written before the numbers (`eval/run_llm.py`, `eval/grade_rule
 The LLM row is the run recorded in `reports/eval_llm_30.md` on 19 Dec 2026, on the
 48-chunk corpus with the answer path's 42 s budget, the short fallback message, the
 near-duplicate cache off, the answer language taken from the question alone, a small
-Egyptian-Arabic-to-English query expansion, and section siblings pulled in behind the
-best chunk. Seven of the thirty miss the strict grader: t03 gives the 7-day window
-where the expected answer is the 14-day one, t06, t07, t08, t10 and t13 state the
-right fact with a wrong detail or in the wrong language, and u11 answers in English
-now but phrases the fact differently from the expected string. None of the seven is an
-out-of-scope question answered as if in scope.
+Egyptian-Arabic-to-English query expansion, section siblings behind the best chunk, and
+a prompt rule that quotes numbers and conditions verbatim. Five of the thirty miss the
+strict grader: t03 reports the 7-day refund window where the expected answer is the
+14-day one, t06 and t08 state the right fact with a wrong detail, t07 says the
+certificate is bilingual where the file says English only, and u11 answers an English
+question in English but phrases the fact differently from the expected string. None of
+the five is an out-of-scope question answered as if in scope.
 
 | set | no-LLM | LLM strict | LLM widened |
 |---|---|---|---|
-| questions30 (4 out of scope) | 25/30 | **23/30** | 24/30 |
+| questions30 (4 out of scope) | 25/30 | **25/30** | 25/30 |
 | holdout17 (17 questions, Egyptian Arabic heavy) | 5/17 | 11/17 | 12/17 |
 | traps (5 questions) | 1/5 | 2/5 | 4/5 |
 | blind10 | 4/10 | 9/10 | 9/10 |
