@@ -1,5 +1,7 @@
 # Evaluation - 16/26 passed
 
+> **Historical run, not the current result.** This is the saved no-LLM run behind the `eval/` question set, kept for the record. The numbers this repo stands behind are in `reports/`: the LLM 30-question table in `reports/eval_llm_30.md` (25/30 strict, 27/30 widened) and the no-LLM tables in `reports/eval_30.md` on the `no-llm` branch.
+
 | id | lang | question | expected | bot answer | cited | pass |
 |---|---|---|---|---|---|---|
 | e01 | en | Who founded MLOps MENA? | Aya Nasser Salama is the founder | The source states this in Arabic only. / المؤسسة: م. آية ناصر سلامة.)Aya Nasser( لا يوجد شريك مؤسس )co-founder( مذكورعلى الموقع. /  / Source: Founder and directors — page 5 | Founder and directors p5 | PASS |

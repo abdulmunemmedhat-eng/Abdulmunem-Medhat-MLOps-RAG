@@ -112,7 +112,7 @@ Both index files are small (a few hundred KB) and committed, so the deployed app
 | item | cost | limit we hit or rely on |
 |---|---|---|
 | SovereignEG, Student plan | 0 EGP | **20 requests/minute across the organisation** on the included models (the API returns 429 and names the plan). One question = 2 requests (embedding + generation), so ≈10 questions/minute. |
-| Gemini free tier | 0 USD | per-model RPM/RPD limits, published by Google for the account tier; the app paces itself with `PROVIDER_MIN_INTERVAL` and falls back to the other provider on 429 |
+| Gemini free tier | 0 USD | Free-tier limits are **per project and per model**, counted as requests per minute (RPM), tokens per minute (TPM, input) and requests per day (RPD, reset at midnight Pacific). They are set per model and shown for the key's project on [ai.google.dev/gemini-api/docs/rate-limits](https://ai.google.dev/gemini-api/docs/rate-limits) (checked 2026-12-19) and in Google AI Studio; Google states the free tier is not guaranteed capacity. One question = 2 requests (1 embedding + 1 generation), spaced by `PROVIDER_MIN_INTERVAL`, and a 429 falls back to the other provider. |
 | FAISS index | 0 | flat index, 48 vectors, in the repo |
 | hosting | 0 | Streamlit Community Cloud, CPU only |
 | local model | none | query embedding comes from the API |
@@ -221,9 +221,16 @@ Streamlit Community Cloud, branch `main`, `app.py`, CPU only. Put the provider k
 `requirements.txt` includes `faiss-cpu`. Without any key the app answers extractively, so the demo
 never shows a blank page.
 
+**The demo sleeps.** Community Cloud puts a public app to sleep after 12 hours without visitors, so
+on presentation day open the URL a minute early. If the page offers a wake button, press it and give
+the app about 30 seconds to start (measured: ~30 s from wake to the chat box appearing). A fresh
+answer then takes roughly 15-35 s on the free tier (client pacing plus two provider round-trips); the
+same question again comes back instantly from the answer cache.
+
 ## Known limitations
 
-- **Retrieval misses** (`t07` / #7, `t09` / #9): the expected page never reaches the top 5, so no answer can be right. Documented, not tuned per question.
+- **Retrieval miss** (`t09` / #9, tool-guide count): the expected page never reaches the top 5, so no answer can be right. Documented, not tuned per question.
+- **`t07` is a saved-run miss, not a limit**: the saved run in `reports/` refused the certificate-language question, but re-asking it on the live demo ("الشهادة بتطلع بالعربي ولا بالإنجليزي؟") answers "بتتصدر بالإنجليزي بس" from page 8, which is the fact the file carries. Treat the `t07` row as one run's retrieval result, not as a capability the project lacks.
 - **One refusal on an answerable question** (`t03` / #3, refund timing): the page is retrieved, but the English line on page 17 carries "within 14 days of the request" while the Arabic duplicate below it does not, and the two were chunked separately, so the model saw the version without the number and refused instead of guessing.
 - **Trap without a channel** (`z01`): the answer is correct under rule 2a ("the course exists, its price is not published") but names no community channel, so it fails the strict trap definition.
 - **OCR residue in the source**: a few short Arabic table cells are still garbled (`شهونر ساعة`, `طالت`) and one founder row keeps reversed parentheses; the text is quoted as it appears in the file.

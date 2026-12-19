@@ -334,7 +334,11 @@ if prompt:
     payload = None
     if llm is not None:
         try:
-            res = llm.answer(prompt)
+            # the previous turns (the current prompt is already the last entry), so a
+            # short follow-up like "ومدته قد إيه؟" is rewritten into a standalone
+            # question in src/rag_llm.py before retrieval
+            history = [m["content"] for m in st.session_state.messages[-5:-1]]
+            res = llm.answer(prompt, history=history)
             payload = {"content": res["answer"] or "…", "state": res.get("state") or detect_state(res["answer"], res["refused"]),
                        "arabic": bool(re.search(r"[\u0600-\u06FF]", prompt)),
                        "sources": [{"section": h["chunk"]["section"], "page": h["chunk"]["page"],
