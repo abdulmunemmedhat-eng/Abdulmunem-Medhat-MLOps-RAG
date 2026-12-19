@@ -193,7 +193,12 @@ def ask_llm(llm, prompt: str, history: list[str]) -> dict:
     """
     pool = ThreadPoolExecutor(max_workers=1)
     try:
-        return pool.submit(llm.answer, prompt, history=history).result(timeout=LLM_TIMEOUT)
+        # No answer cache on the live path: a cached answer can outlive the prompt that
+        # produced it (a refund answer that had the previous question in front of it was
+        # served again and again). The cache stays available for the offline eval, which
+        # asks questions with no history.
+        return pool.submit(llm.answer, prompt, history=history, use_cache=False
+                           ).result(timeout=LLM_TIMEOUT)
     except FutureTimeout as exc:
         raise TimeoutError(f"no answer within {LLM_TIMEOUT:.0f}s") from exc
     finally:
