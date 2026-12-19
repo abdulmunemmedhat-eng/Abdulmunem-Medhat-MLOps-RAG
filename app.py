@@ -102,7 +102,8 @@ AR = {
     "passage": "المقطع الأصلي من الملف",
     "extractive": "إجابة استخراجية (بدون مفتاح)",
     "fallback": "الموديل مش متاح دلوقتي — دي أقرب ٣ مقاطع من الملف نفسه، من غير صياغة.",
-    "closest": "أقرب مقاطع تانية من الملف",
+    "model_down": "مش قادر أوصل للموديل دلوقتي. جرّب تاني بعد شوية، أو اسأل المجتمع مباشرة.",
+    "closest": "المصادر",
     "fetching": "بجيب الإجابة من الملف...",
 }
 EN = {
@@ -111,7 +112,8 @@ EN = {
     "sources": "Sources",
     "passage": "Source passage from the PDF",
     "fallback": "The model is unavailable right now - these are the 3 closest passages from the file itself, not a written answer.",
-    "closest": "Next closest passages from the file",
+    "model_down": "I can't reach the model right now. Try again in a moment, or ask the community directly.",
+    "closest": "Sources",
     "fetching": "Fetching the answer...",
 }
 
@@ -389,7 +391,11 @@ if prompt:
             # the previous turns (the current prompt is already the last entry), so a
             # short follow-up like "ومدته قد إيه؟" is rewritten into a standalone
             # question in src/rag_llm.py before retrieval
-            history = [m["content"] for m in st.session_state.messages[-5:-1]]
+            # Only the last thing the user asked, and only so a follow-up that points
+            # back at it can be rewritten. An assistant answer never enters the prompt:
+            # that is how a previous topic leaked into the next question.
+            history = [m["content"] for m in st.session_state.messages[:-1]
+                       if m.get("role") == "user"][-1:]
             # a visible status while the provider works: the answer can take half a
             # minute, and an idle page looks broken
             asked_arabic = bool(re.search(r"[\u0600-\u06FF]", prompt))
@@ -438,21 +444,29 @@ if prompt:
                            "text": chunk["text"][:320]})
             if len(extras) == 2:
                 break
-        payload = {"content": answer,
-                   "state": detect_state(answer, bool(result.get("refused"))),
-                   "arabic": arabic,
-                   "sources": [{"section": result["section"], "page": result["page"]}],
-                   "passage": passage,
-                   "extras": extras,
-                   "mode": f'extractive · page {result["page"] or "-"}'}
+        if llm is not None:
+            # Both providers are down. Never hand the reader raw file text as if it
+            # were an answer: one short line in the question's language, and the
+            # passages stay available behind the Sources expander.
+            payload = {"content": AR["model_down"] if arabic else EN["model_down"],
+                       "state": "model_down", "arabic": arabic,
+                       "sources": [], "passage": "", "extras": extras, "mode": ""}
+        else:
+            payload = {"content": answer,
+                       "state": detect_state(answer, bool(result.get("refused"))),
+                       "arabic": arabic,
+                       "sources": [{"section": result["section"], "page": result["page"]}],
+                       "passage": passage,
+                       "extras": extras,
+                       "mode": f'extractive · page {result["page"] or "-"}'}
     with st.chat_message("assistant"):
-        if fell_back:
+        if fell_back and llm is None:
             st.warning(AR["fallback"] if payload["arabic"] else EN["fallback"])
         render_card(payload["content"], payload["state"], payload["arabic"],
                     payload["sources"], payload["passage"], payload["mode"])
         if payload.get("extras"):
-            st.caption(AR["closest"] if payload["arabic"] else EN["closest"])
-            for extra in payload["extras"]:
-                st.markdown(f"**{extra['section']}** — page {extra['page']}")
-                st.caption(extra["text"].replace("\n", " "))
+            with st.expander(AR["closest"] if payload["arabic"] else EN["closest"]):
+                for extra in payload["extras"]:
+                    st.markdown(f"**{extra['section']}** — page {extra['page']}")
+                    st.caption(extra["text"].replace("\n", " "))
     st.session_state.messages.append({"role": "assistant", **payload})

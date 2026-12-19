@@ -37,6 +37,10 @@ STATE_STYLE = {
     "out_of_scope": {"bg": "#f3f4f6", "border": "#4b5563", "ink": "#1f2937",
                      "ar": "برّه نطاق الملف",
                      "en": "outside the knowledge base"},
+    # both providers failed: a neutral card, not a refusal and not file text
+    "model_down": {"bg": "#f9fafb", "border": "#9ca3af", "ink": "#374151",
+                   "ar": "الموديل مش متاح",
+                   "en": "model unavailable"},
 }
 
 

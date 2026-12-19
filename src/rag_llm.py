@@ -35,11 +35,16 @@ LOG_DIR = ROOT / "data" / "logs"
 OUT_OF_SCOPE = "[OUT_OF_SCOPE]"
 PROMPT_VERSION = "3"      # part of the cache key: a prompt edit never serves an old answer
 DISPLAY_VERSION = "3"     # part of the cache key: a display change retires answers too
-SEMANTIC_THRESHOLD = 0.90
+SEMANTIC_THRESHOLD = float(os.environ.get("SEMANTIC_CACHE_THRESHOLD", "0"))
+# 0 disables the near-duplicate cache: a 0.90 cosine can pair two different
+# questions and serve an answer about the wrong topic.
 
 # A slow provider is a down provider: the host makes one call take 10-25 s, and a
 # reader should not wait 45 s for it when a second provider answers in two. Each
 # call gets its own deadline; the answer moves on with the passages it already has.
+# One question must finish inside this, whatever the retries do: the app cuts the
+# request at 45 s and an answer that arrives after that is no answer at all.
+REQUEST_BUDGET = float(os.environ.get("REQUEST_BUDGET", "38"))
 CHAT_DEADLINE = float(os.environ.get("PRIMARY_CHAT_DEADLINE", "20"))
 EMBED_DEADLINE = float(os.environ.get("PRIMARY_EMBED_DEADLINE", "9"))
 REWRITE_DEADLINE = float(os.environ.get("PRIMARY_REWRITE_DEADLINE", "10"))
@@ -149,7 +154,13 @@ class RagLLM:
         self._fallback_tried = False
 
     # ------------------------------------------------------------------ retrieval
-    def _embed_question(self, question: str) -> np.ndarray:
+    @staticmethod
+    def _remaining(started: float | None) -> float:
+        if started is None:
+            return REQUEST_BUDGET
+        return REQUEST_BUDGET - (time.monotonic() - started)
+
+    def _embed_question(self, question: str, started: float | None = None) -> np.ndarray:
         # Cached under (provider, embed_model, normalized question): SovereignEG returns
         # 768 floats and Gemini 3072, and a vector of the wrong width breaks FAISS.
         norm = " ".join(question.split()).strip().casefold()
@@ -157,7 +168,12 @@ class RagLLM:
         hit = _EMBED_CACHE.get(key)
         if hit is not None:
             return hit
-        raw = _with_deadline(lambda: self.provider.embed([question]), self.deadlines[1],
+        budget = self._remaining(started)
+        if self.deadlines[1] and budget < self.deadlines[1]:
+            if budget <= 2:
+                raise ProviderTimeout(f"no time left for the embedding ({budget:.0f}s)")
+        raw = _with_deadline(lambda: self.provider.embed([question]),
+                             min(self.deadlines[1] or budget, budget),
                              f"{self.provider.name} embedding")
         vector = np.array(raw, dtype="float32")
         if vector.shape[1] != self.index.d:
@@ -337,6 +353,7 @@ class RagLLM:
     def answer(self, question: str, k: int = 5, max_tokens: int = 700,
                use_cache: bool = True, history: list[str] | None = None,
                _allow_fallback: bool = True) -> dict:
+        started = time.monotonic()
         asked = question
         question = self.standalone(question, history)
         key = self._cache_key(question, k)
@@ -349,7 +366,7 @@ class RagLLM:
                 cached["cached"] = True
                 return cached
         try:
-            vector = self._embed_question(question)
+            vector = self._embed_question(question, started)
         except (RateLimited, ProviderError) as exc:
             # The embedding step itself failed, so this index has no query vector at all:
             # only here does the other provider answer from its own index.
@@ -363,7 +380,7 @@ class RagLLM:
             res["provider_fallback"] = other.provider.name
             res["fallback_reason"] = f"embedding: {exc}"[:200]
             return res
-        if use_cache:
+        if use_cache and SEMANTIC_THRESHOLD > 0:
             near = self._semantic_hit(vector, question)
             if near:
                 near.update({"cached": True, "semantic": True, "question_used": question})
@@ -384,7 +401,7 @@ class RagLLM:
                 cached["cached"] = True
                 return cached
 
-        detail = self._call_with_fallback(messages, max_tokens)
+        detail = self._call_with_fallback(messages, max_tokens, started=started)
         text = detail["text"]
         if not text.strip():
             # a reasoning model can spend the whole budget before writing anything
@@ -412,7 +429,13 @@ class RagLLM:
             retry = messages + [{"role": "user", "content":
                                  "Your answer contained facts not present in the passages: "
                                  + ", ".join(unverified[:8]) + ". Rewrite it using only the passages."}]
-            detail2 = self._call_with_fallback(retry, max_tokens)
+            # A second call is only worth starting when it can finish inside the budget:
+            # a retry that runs past the cap is exactly how a question ended up in the
+            # extractive path after 45 s of waiting.
+            left = self._remaining(started)
+            detail2 = (self._call_with_fallback(retry, max_tokens, deadline=min(10, left - 3),
+                                                started=started)
+                       if left >= 12 else {"text": "", "provider": detail.get("provider")})
             if detail2["text"].strip():
                 clean, pages = self._map_citations(detail2["text"].replace(OUT_OF_SCOPE, "").strip(), hits)
                 detail = detail2
@@ -477,12 +500,22 @@ class RagLLM:
             found.append(token)
         return found
 
-    def _call_with_fallback(self, messages: list[dict], max_tokens: int) -> dict:
+    def _call_with_fallback(self, messages: list[dict], max_tokens: int,
+                            deadline: float | None = None,
+                            started: float | None = None) -> dict:
         """Chat once; on 429 or a provider failure try the other provider."""
+        left = self._remaining(started)
+        if left <= 2:
+            raise ProviderTimeout(f"no time left for the chat call ({left:.0f}s)")
+        # the last provider has no deadline of its own, but it never gets more than
+        # what is left of the budget: the request has to end inside 38 s either way
+        if deadline is None:
+            deadline = self.deadlines[0] or left
+        deadline = min(deadline, left)
         try:
             detail = _with_deadline(
                 lambda: self.provider.chat_detailed(messages, max_tokens=max_tokens),
-                self.deadlines[0], f"{self.provider.name} chat")
+                deadline, f"{self.provider.name} chat")
             detail["provider"] = self.provider.name
             return detail
         except (RateLimited, ProviderError) as exc:
@@ -490,7 +523,12 @@ class RagLLM:
             if other is None:
                 raise
             print(f"[warn] {self.provider.name} failed ({exc}); using {other.provider.name}")
-            detail = other.provider.chat_detailed(messages, max_tokens=max_tokens)
+            left = self._remaining(started)
+            if left <= 2:
+                raise ProviderTimeout(f"no time left for the other provider ({left:.0f}s)") from exc
+            detail = _with_deadline(
+                lambda: other.provider.chat_detailed(messages, max_tokens=max_tokens),
+                left, f"{other.provider.name} chat")
             detail["provider"] = other.provider.name
             return detail
 
