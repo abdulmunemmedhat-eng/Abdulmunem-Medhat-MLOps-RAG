@@ -13,6 +13,8 @@ file, an item the file marks as not published, and a question outside the file.
 """
 from __future__ import annotations
 
+import hashlib
+from pathlib import Path
 import html
 import os
 import re
@@ -77,8 +79,31 @@ def load_secrets() -> dict:
 SECRETS_SEEN = load_secrets()
 
 
+def _index_fingerprint() -> str:
+    """Identifies the index files on disk. It is passed to the cached loaders as an
+    argument, so a rebuilt index lands on a new cache entry: Streamlit keeps a
+    cache_resource alive across a script re-run, and without this a push that changes
+    data/index/ kept answering from the old index in memory."""
+    digest = hashlib.sha1()
+    for rel in ("data/index/chunks_sovereigneg.jsonl", "data/index/chunks_gemini.jsonl",
+                "data/index/meta_sovereigneg.json", "data/index/meta_gemini.json",
+                "data/index/faiss_sovereigneg.bin", "data/index/faiss_gemini.bin",
+                "data/index/chunks.npy", "data/index/sentences.npy",
+                "clean/chunks.jsonl", "data/clean_kb.jsonl"):
+        path = Path(rel)
+        try:
+            stat = path.stat()
+            digest.update(f"{rel}:{stat.st_size}:{int(stat.st_mtime)}".encode())
+        except OSError:
+            digest.update(f"{rel}:missing".encode())
+    return digest.hexdigest()[:12]
+
+
+INDEX_FP = _index_fingerprint()
+
+
 @st.cache_resource(show_spinner=False)
-def get_rag() -> Rag:
+def get_rag(fingerprint: str = INDEX_FP) -> Rag:
     """The extractive answerer. Its precomputed vectors are tied to one corpus: if the
     corpus was rebuilt without them, BM25 alone still answers instead of the app
     failing on a stale .npy file."""
@@ -90,7 +115,7 @@ def get_rag() -> Rag:
 
 
 @st.cache_resource(show_spinner=False)
-def get_llm():
+def get_llm(fingerprint: str = INDEX_FP):
     """The LLM answerer, or None when no key or no index for that provider."""
     if not (os.environ.get("SOVEREIGN_API_KEY") or os.environ.get("GEMINI_API_KEY")
             or os.environ.get("PROVIDER")):
@@ -151,7 +176,7 @@ def _prewarm(llm) -> None:
 @st.cache_resource(show_spinner=False)
 def _prewarm_once() -> bool:
     """Runs one thread per process, not one per session."""
-    llm = get_llm()
+    llm = get_llm(INDEX_FP)
     if llm is not None:
         threading.Thread(target=_prewarm, args=(llm,), daemon=True).start()
     return True
@@ -351,11 +376,11 @@ with st.sidebar:
                 '<span dir="ltr">MLOps MENA</span></h3>', unsafe_allow_html=True)
     # what this process actually loaded: a stale container is otherwise invisible,
     # and it can answer from an old index while the repo says something else
-    _rag_info = get_rag()
+    _rag_info = get_rag(INDEX_FP)
     st.caption(f"index: {len(_rag_info.chunks)} chunks")
     st.markdown('<div dir="rtl" style="text-align:right;color:#4b5563;font-size:0.85rem;'
                 'margin-bottom:0.8rem">' + AR["caption"] + "</div>", unsafe_allow_html=True)
-    llm = get_llm()
+    llm = get_llm(INDEX_FP)
     if os.environ.get("PREWARM", "").strip().lower() in ("1", "true", "yes"):
         _prewarm_once()
     if llm is not None:
@@ -429,7 +454,7 @@ if prompt:
             st.session_state["llm_error"] = f"{type(exc).__name__}: {exc}"
             payload = None
     if payload is None:
-        rag = get_rag()
+        rag = get_rag(INDEX_FP)
         # A short follow-up ("ومدته قد إيه؟") carries no topic of its own: with the model
         # gone there is nothing to rewrite it, so the previous question goes into the
         # retrieval query. The answer still speaks in the language of what was just asked.
