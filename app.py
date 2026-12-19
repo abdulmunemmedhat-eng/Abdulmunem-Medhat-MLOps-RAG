@@ -409,9 +409,18 @@ if prompt:
             payload = None
     if payload is None:
         rag = get_rag()
-        result = rag.answer(prompt, mode="extractive", answer_span="window")
+        # A short follow-up ("ومدته قد إيه؟") carries no topic of its own: with the model
+        # gone there is nothing to rewrite it, so the previous question goes into the
+        # retrieval query. The answer still speaks in the language of what was just asked.
+        retrieval_query = prompt
+        if len(prompt.split()) <= 5:
+            previous = next((m["content"] for m in reversed(st.session_state.messages[:-1])
+                             if m.get("role") == "user"), "")
+            if previous and previous.strip() != prompt.strip():
+                retrieval_query = f"{previous} {prompt}"
+        result = rag.answer(retrieval_query, mode="extractive", answer_span="window")
         passage = next((c["text"] for c in rag.chunks if c["chunk_id"] == result.get("chunk_id")), "")
-        arabic = result["lang"] == "ar"
+        arabic = bool(re.search(r"[\u0600-\u06FF]", prompt))
         answer = pick_answer(result, passage)
         # Three passages, one per section, so a reader still sees where the answer
         # could have come from when the model is down. The first is the answer itself.
