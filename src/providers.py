@@ -33,6 +33,10 @@ class RateLimited(ProviderError):
     """429 from the provider after every retry: the caller may switch provider."""
 
 
+class ProviderTimeout(ProviderError):
+    """The provider did not answer inside its deadline: treat it as down."""
+
+
 # The Student plan allows 20 requests per minute across the organisation, so the
 # client paces itself instead of collecting 429s. Override with
 # PROVIDER_MIN_INTERVAL (seconds) if the plan changes.

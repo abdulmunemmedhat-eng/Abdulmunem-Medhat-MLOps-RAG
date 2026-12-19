@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 import os
 import re
 import time
@@ -24,7 +25,7 @@ from pathlib import Path
 import faiss
 import numpy as np
 
-from .providers import Provider, ProviderError, RateLimited, get_provider
+from .providers import Provider, ProviderError, ProviderTimeout, RateLimited, get_provider
 from .rag import BM25, tokenize
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -35,6 +36,36 @@ OUT_OF_SCOPE = "[OUT_OF_SCOPE]"
 PROMPT_VERSION = "3"      # part of the cache key: a prompt edit never serves an old answer
 DISPLAY_VERSION = "3"     # part of the cache key: a display change retires answers too
 SEMANTIC_THRESHOLD = 0.90
+
+# A slow provider is a down provider: the host makes one call take 10-25 s, and a
+# reader should not wait 45 s for it when a second provider answers in two. Each
+# call gets its own deadline; the answer moves on with the passages it already has.
+CHAT_DEADLINE = float(os.environ.get("PRIMARY_CHAT_DEADLINE", "20"))
+EMBED_DEADLINE = float(os.environ.get("PRIMARY_EMBED_DEADLINE", "9"))
+REWRITE_DEADLINE = float(os.environ.get("PRIMARY_REWRITE_DEADLINE", "10"))
+
+
+def _with_deadline(fn, seconds: float, what: str):
+    """Run one provider call with a hard deadline. The abandoned thread is a daemon
+    and its result is dropped, so a hung provider can never hold the page."""
+    if not seconds or seconds <= 0:
+        return fn()
+    box: dict = {}
+
+    def run() -> None:
+        try:
+            box["ok"] = fn()
+        except BaseException as exc:          # noqa: BLE001 - re-raised in the caller
+            box["err"] = exc
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if thread.is_alive():
+        raise ProviderTimeout(f"{what} did not answer within {seconds:.0f}s")
+    if "err" in box:
+        raise box["err"]
+    return box["ok"]
 
 # (provider, embed_model, normalized question) -> unit vector. Per process, never on disk:
 # the two providers have different widths and a mixed vector would break FAISS.
@@ -90,6 +121,7 @@ def community_channels(chunks: list[dict]) -> list[str]:
 class RagLLM:
     def __init__(self, provider: Provider | None = None, index_dir: Path = INDEX_DIR) -> None:
         self.provider = provider or get_provider()
+        self.deadlines = (CHAT_DEADLINE, EMBED_DEADLINE, REWRITE_DEADLINE)
         self.index_dir = index_dir
         self.stem = self.provider.name
         meta_path = index_dir / f"meta_{self.stem}.json"
@@ -125,7 +157,9 @@ class RagLLM:
         hit = _EMBED_CACHE.get(key)
         if hit is not None:
             return hit
-        vector = np.array(self.provider.embed([question]), dtype="float32")
+        raw = _with_deadline(lambda: self.provider.embed([question]), self.deadlines[1],
+                             f"{self.provider.name} embedding")
+        vector = np.array(raw, dtype="float32")
         if vector.shape[1] != self.index.d:
             raise ProviderError(
                 f"{self.provider.name} returned {vector.shape[1]}-dim vectors but its "
@@ -252,6 +286,8 @@ class RagLLM:
         os.environ["PROVIDER"] = other
         try:
             self._fallback = RagLLM(index_dir=self.index_dir)
+            # the other provider is the last one left: it gets the whole budget
+            self._fallback.deadlines = (0.0, 0.0, 0.0)
         except Exception as exc:                      # noqa: BLE001 - report, never crash
             print(f"[warn] fallback provider {other} unavailable: {exc}")
             self._fallback = None
@@ -287,7 +323,9 @@ class RagLLM:
                      "Follow-up: ومدته قد إيه؟\nAnswer: مدة كورس MLOps Practitioner قد إيه؟"},
                     {"role": "user", "content": f"Conversation:\n{convo}\n\nFollow-up: {question}"}]
         try:
-            rewritten = self.provider.chat(messages, max_tokens=80).strip().strip('"').strip()
+            rewritten = _with_deadline(lambda: self.provider.chat(messages, max_tokens=80),
+                                       self.deadlines[2], f"{self.provider.name} rewrite"
+                                       ).strip().strip('"').strip()
         except ProviderError:
             rewritten = ""
         if not rewritten or re.sub(r"\W+", "", rewritten) == re.sub(r"\W+", "", question):
@@ -442,7 +480,9 @@ class RagLLM:
     def _call_with_fallback(self, messages: list[dict], max_tokens: int) -> dict:
         """Chat once; on 429 or a provider failure try the other provider."""
         try:
-            detail = self.provider.chat_detailed(messages, max_tokens=max_tokens)
+            detail = _with_deadline(
+                lambda: self.provider.chat_detailed(messages, max_tokens=max_tokens),
+                self.deadlines[0], f"{self.provider.name} chat")
             detail["provider"] = self.provider.name
             return detail
         except (RateLimited, ProviderError) as exc:
