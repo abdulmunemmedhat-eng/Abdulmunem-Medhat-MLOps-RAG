@@ -250,11 +250,13 @@ class RagLLM:
         r"|سعره|سعرها|مدته|مدتها|بتاعه|بتاعتها|بتاعهم|ده|دي|دا|دول", re.I)
 
     def standalone(self, question: str, history: list[str] | None = None) -> str:
-        """A short follow-up with a pronoun becomes a standalone question.
-        No history means no extra request."""
+        """A follow-up that points back at something becomes a standalone question.
+        No history means no extra request, and a question that points at nothing is
+        already standalone: the rewrite is a provider round-trip, so it only runs when
+        there is a reference to resolve."""
         if not history:
             return question
-        if not (len(question.split()) <= 6 or self.REFERENCE.search(question)):
+        if not self.REFERENCE.search(question):
             return question
         convo = "\n".join(f"- {h}" for h in history[-4:])
         messages = [{"role": "system", "content":
