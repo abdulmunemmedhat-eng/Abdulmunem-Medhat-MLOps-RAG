@@ -16,6 +16,7 @@ from __future__ import annotations
 import html
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 
 import streamlit as st
 
@@ -27,6 +28,10 @@ st.set_page_config(page_title="MLOps MENA assistant", page_icon="🤖", layout="
 
 ENV_KEYS = ["PROVIDER", "SOVEREIGN_API_KEY", "SOVEREIGN_BASE_URL", "SOVEREIGN_EMBED_MODEL",
             "SOVEREIGN_CHAT_MODEL", "GEMINI_API_KEY", "GEMINI_EMBED_MODEL", "GEMINI_CHAT_MODEL"]
+
+# A provider that has not answered by then counts as down: the question is answered
+# from the file instead of leaving the reader waiting. Normal answers take 6-35 s.
+LLM_TIMEOUT = 75.0
 
 
 def _clean(value) -> str:
@@ -94,12 +99,14 @@ AR = {
     "sources": "المصادر",
     "passage": "المقطع الأصلي من الملف",
     "extractive": "إجابة استخراجية (بدون مفتاح)",
+    "fallback": "الموديل مش متاح دلوقتي — دي إجابة مستخرجة من الملف على طول، من غير صياغة.",
 }
 EN = {
     "clear": "Clear chat",
     "examples": "Examples",
     "sources": "Sources",
     "passage": "Source passage from the PDF",
+    "fallback": "The model is unavailable right now - this is a direct extraction from the file, not a written answer.",
 }
 
 EXAMPLES = [
@@ -111,6 +118,22 @@ EXAMPLES = [
 ]
 
 st.session_state.setdefault("messages", [])
+
+
+def ask_llm(llm, prompt: str, history: list[str]) -> dict:
+    """The LLM answer, or an exception - never an unbounded wait.
+
+    The provider call has its own socket timeout, but a stalled provider can still
+    hold the request for minutes, so the whole call runs in a worker thread with a
+    bound; past it the caller answers from the file instead.
+    """
+    pool = ThreadPoolExecutor(max_workers=1)
+    try:
+        return pool.submit(llm.answer, prompt, history=history).result(timeout=LLM_TIMEOUT)
+    except FutureTimeout as exc:
+        raise TimeoutError(f"no answer within {LLM_TIMEOUT:.0f}s") from exc
+    finally:
+        pool.shutdown(wait=False)
 
 
 def pick_answer(result: dict, passage: str) -> str:
@@ -332,13 +355,14 @@ if prompt:
         st.markdown(prompt)
 
     payload = None
+    fell_back = llm is None              # no key at all: the extractive answer is the answer
     if llm is not None:
         try:
             # the previous turns (the current prompt is already the last entry), so a
             # short follow-up like "ومدته قد إيه؟" is rewritten into a standalone
             # question in src/rag_llm.py before retrieval
             history = [m["content"] for m in st.session_state.messages[-5:-1]]
-            res = llm.answer(prompt, history=history)
+            res = ask_llm(llm, prompt, history)
             payload = {"content": res["answer"] or "…", "state": res.get("state") or detect_state(res["answer"], res["refused"]),
                        "arabic": bool(re.search(r"[\u0600-\u06FF]", prompt)),
                        "sources": [{"section": h["chunk"]["section"], "page": h["chunk"]["page"],
@@ -347,7 +371,9 @@ if prompt:
                        "mode": f'{res.get("provider", "")} · {res.get("chat_model", "")}'
                                f'{" · cached" if res.get("cached") else ""}'}
         except Exception as exc:                  # noqa: BLE001 - fall back to extractive
-            st.warning(f"LLM unavailable ({exc}); answering extractively.")
+            # provider down, out of quota, timed out: answer this question from the file
+            fell_back = True
+            st.session_state["llm_error"] = f"{type(exc).__name__}: {exc}"
             payload = None
     if payload is None:
         rag = get_rag()
@@ -362,6 +388,8 @@ if prompt:
                    "passage": passage,
                    "mode": f'extractive · page {result["page"] or "-"}'}
     with st.chat_message("assistant"):
+        if fell_back:
+            st.warning(AR["fallback"] if payload["arabic"] else EN["fallback"])
         render_card(payload["content"], payload["state"], payload["arabic"],
                     payload["sources"], payload["passage"], payload["mode"])
     st.session_state.messages.append({"role": "assistant", **payload})

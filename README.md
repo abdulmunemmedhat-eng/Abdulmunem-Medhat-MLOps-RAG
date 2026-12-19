@@ -219,7 +219,9 @@ it touched is logged in `reports/clean_kb_report.md`.
 Streamlit Community Cloud, branch `main`, `app.py`, CPU only. Put the provider key in **Secrets**
 (`SOVEREIGN_API_KEY`, or `GEMINI_API_KEY`); the app copies Secrets into the environment at start-up.
 `requirements.txt` includes `faiss-cpu`. Without any key the app answers extractively, so the demo
-never shows a blank page.
+never shows a blank page. The same extraction answers the question when the provider fails, runs out
+of quota or does not reply within 75 s, with a short note above the answer saying the model is
+unavailable and this is a direct extraction from the file.
 
 **The demo sleeps.** Community Cloud puts a public app to sleep after 12 hours without visitors, so
 on presentation day open the URL a minute early. If the page offers a wake button, press it and give
