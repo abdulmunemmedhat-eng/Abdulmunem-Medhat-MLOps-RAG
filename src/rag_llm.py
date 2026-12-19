@@ -34,7 +34,23 @@ CACHE_DIR = ROOT / "data" / "cache" / "answers"
 LOG_DIR = ROOT / "data" / "logs"
 OUT_OF_SCOPE = "[OUT_OF_SCOPE]"
 PROMPT_VERSION = "3"      # part of the cache key: a prompt edit never serves an old answer
-DISPLAY_VERSION = "4"     # part of the cache key: a display change retires answers too
+DISPLAY_VERSION = "5"     # part of the cache key: a display change retires answers too
+# Words an Egyptian-Arabic question uses for English concepts the file spells in
+# English. Applied to the question before BM25 scoring only: the corpus and the
+# embeddings are untouched.
+QUERY_SYNONYMS = {
+    "تول جايد": "tool guides", "تول جايدز": "tool guides", "جايد": "guide",
+    "رودماب": "roadmap", "وورك شوب": "workshop", "ورك شوب": "workshop",
+    "سيرفر": "server", "سيرفرات": "servers", "كورس": "course", "كورسات": "courses",
+    "شهادة": "certificate", "سيشن": "session", "سيشنز": "sessions",
+}
+
+
+def _expand_query(question: str) -> str:
+    extra = [en for ar, en in QUERY_SYNONYMS.items() if ar in question]
+    return question + (" " + " ".join(dict.fromkeys(extra)) if extra else "")
+
+
 DUP_MARK = re.compile(r"duplicate paste|pasted again", re.I)
 SEMANTIC_THRESHOLD = float(os.environ.get("SEMANTIC_CACHE_THRESHOLD", "0"))
 # 0 disables the near-duplicate cache: a 0.90 cosine can pair two different
@@ -192,7 +208,7 @@ class RagLLM:
         vector = vector if vector is not None else self._embed_question(question)
         _, ids = self.index.search(vector, min(pool, len(self.chunks)))
         dense = [int(i) for i in ids[0] if i >= 0]
-        scores = self.bm25.scores(tokenize(question))
+        scores = self.bm25.scores(tokenize(_expand_query(question)))
         sparse = sorted(range(len(scores)), key=lambda i: -scores[i])[:pool]
         fused: dict[int, float] = defaultdict(float)
         for rank, idx in enumerate(dense):
@@ -209,6 +225,22 @@ class RagLLM:
             if DUP_MARK.search(chunk.get("section", "")) or DUP_MARK.search(chunk["text"][:200]):
                 fused[idx] *= 0.85
         top = sorted(fused.items(), key=lambda kv: -kv[1])[:k]
+        # A section can be split over several chunks: when the best chunk is the head of
+        # a section, its siblings often hold the sentence that answers the question (the
+        # refund timing sits in a sibling of the refund page). At most 3 extra.
+        if top:
+            head = self.chunks[top[0][0]]
+            base = re.sub(r"\s*\([^)]*\)\s*$", "", (head.get("section") or "")).strip().lower()
+            have = {i for i, _ in top}
+            added = 0
+            for idx, chunk in enumerate(self.chunks):
+                if added >= 3 or idx in have:
+                    continue
+                other = re.sub(r"\s*\([^)]*\)\s*$", "", (chunk.get("section") or "")).strip().lower()
+                if base and other == base and chunk["page"] == head["page"]:
+                    top.append((idx, 0.0))
+                    added += 1
+            top = top[:k + 3]
         return [{"chunk": self.chunks[i], "score": round(s, 5),
                  "dense_rank": (dense.index(i) + 1) if i in dense else None,
                  "bm25_rank": (sparse.index(i) + 1) if i in sparse else None}
