@@ -34,7 +34,7 @@ CACHE_DIR = ROOT / "data" / "cache" / "answers"
 LOG_DIR = ROOT / "data" / "logs"
 OUT_OF_SCOPE = "[OUT_OF_SCOPE]"
 PROMPT_VERSION = "3"      # part of the cache key: a prompt edit never serves an old answer
-DISPLAY_VERSION = "3"     # part of the cache key: a display change retires answers too
+DISPLAY_VERSION = "4"     # part of the cache key: a display change retires answers too
 DUP_MARK = re.compile(r"duplicate paste|pasted again", re.I)
 SEMANTIC_THRESHOLD = float(os.environ.get("SEMANTIC_CACHE_THRESHOLD", "0"))
 # 0 disables the near-duplicate cache: a 0.90 cosine can pair two different
