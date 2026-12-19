@@ -48,3 +48,80 @@ Rebuilds happen automatically on every push to `main`.
   run `python3 tools_build_vectors.py` and push `data/index/`.
 - 429 from the provider → the Student plan allows 20 requests/minute; the client paces itself
   (`PROVIDER_MIN_INTERVAL`) and falls back to the other provider when its key is present.
+
+## Keep the app awake
+
+Streamlit Community Cloud sleeps an app after a few idle hours, and a grader who lands on the sleep
+screen sees nothing. A plain `curl` does **not** detect this: Streamlit returns the same small HTML
+shell with HTTP 200 whether the app is awake or asleep, and the sleep screen is drawn by JavaScript.
+A check that greps the `curl` body is a false green.
+
+The workflow below opens the URL in a real headless browser, waits for the page to settle, clicks
+**"get this app back up"** if it is offered, and fails the run if the sleep screen is still there.
+It runs every 6 hours.
+
+Add it at `.github/workflows/keep-warm.yml` through the GitHub web UI (or a token with the
+`workflow` scope; a `repo`-only token is refused by GitHub for files under `.github/workflows/`).
+After the first scheduled run, check the **Actions** tab: the run itself is the proof, not a manual
+`curl`.
+
+```yaml
+name: keep-warm
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Playwright Chromium
+        run: |
+          pip install playwright
+          playwright install chromium --with-deps
+      - name: Open app in a real browser and wake it if sleeping
+        run: |
+          python - <<'PY'
+          import sys
+          from playwright.sync_api import sync_playwright
+
+          URL = "https://abdulmunem-medhat-mlops-rag-h5inzipxgtj6meilnuvyz4.streamlit.app/"
+
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              page = browser.new_page()
+              page.goto(URL, wait_until="domcontentloaded", timeout=60000)
+              page.wait_for_timeout(10000)
+
+              for frame in page.frames:
+                  btn = frame.locator("button", has_text="get this app back up")
+                  if btn.count() > 0:
+                      print("app asleep, clicking wake button")
+                      btn.first.click()
+                      page.wait_for_timeout(45000)
+                      break
+
+              text = " ".join(
+                  f.inner_text("body") for f in page.frames if f.locator("body").count() > 0
+              ).lower()
+              browser.close()
+
+          if "gone to sleep" in text:
+              print("FAIL: app is still on the sleep screen")
+              sys.exit(1)
+          print("OK: app is awake")
+          PY
+```
+
+If the app must be guaranteed awake at a specific hour (a demo slot), open it once in a browser
+about 15 minutes before, or add a second `cron` entry for that hour: waking is what resets the idle
+timer, and a browser visit is the only thing that does it reliably.

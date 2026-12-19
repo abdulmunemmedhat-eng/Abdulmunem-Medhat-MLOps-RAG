@@ -28,7 +28,8 @@ st.set_page_config(page_title="MLOps MENA assistant", page_icon="🤖", layout="
 
 
 ENV_KEYS = ["PROVIDER", "SOVEREIGN_API_KEY", "SOVEREIGN_BASE_URL", "SOVEREIGN_EMBED_MODEL",
-            "SOVEREIGN_CHAT_MODEL", "GEMINI_API_KEY", "GEMINI_EMBED_MODEL", "GEMINI_CHAT_MODEL"]
+            "SOVEREIGN_CHAT_MODEL", "GEMINI_API_KEY", "GEMINI_EMBED_MODEL", "GEMINI_CHAT_MODEL",
+            "PREWARM"]
 
 # A provider that has not answered by then counts as down: the question is answered
 # from the file instead of leaving the reader waiting. Normal answers take 6-35 s.

@@ -109,6 +109,10 @@ Both index files are small (a few hundred KB) and committed, so the deployed app
 
 ## Free tier and cost
 
+The project costs the author nothing. The 1.8189 EGP below is metered against a free Student-plan
+credit, not money paid, and a reader without that credit runs the same app at **$0** with a free
+Google AI Studio key. The table lists what each part costs and the limit it imposes.
+
 | item | cost | limit we hit or rely on |
 |---|---|---|
 | SovereignEG, Student plan | metered: **1.8189 EGP spent in December 2026** on the author's key (≈$0.04); no card, no paid plan | **20 requests/minute across the organisation** on the included models (the API returns 429 and names the plan); the key page also shows a 1,000/min limit. One question = 2 requests (embedding + generation). The spend is per request, so a month of heavy testing lands under 2 EGP rather than at exactly 0. |
