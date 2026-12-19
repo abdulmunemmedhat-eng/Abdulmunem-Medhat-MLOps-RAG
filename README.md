@@ -111,7 +111,7 @@ Both index files are small (a few hundred KB) and committed, so the deployed app
 
 | item | cost | limit we hit or rely on |
 |---|---|---|
-| SovereignEG, Student plan | 0 EGP | **20 requests/minute across the organisation** on the included models (the API returns 429 and names the plan). One question = 2 requests (embedding + generation), so ≈10 questions/minute. |
+| SovereignEG, Student plan | metered: **1.8189 EGP spent in December 2026** on the author's key (≈$0.04); no card, no paid plan | **20 requests/minute across the organisation** on the included models (the API returns 429 and names the plan); the key page also shows a 1,000/min limit. One question = 2 requests (embedding + generation). The spend is per request, so a month of heavy testing lands under 2 EGP rather than at exactly 0. |
 | Gemini free tier | 0 USD | Free-tier limits are **per project and per model**, counted as requests per minute (RPM), tokens per minute (TPM, input) and requests per day (RPD, reset at midnight Pacific). They are set per model and shown for the key's project on [ai.google.dev/gemini-api/docs/rate-limits](https://ai.google.dev/gemini-api/docs/rate-limits) (checked 2026-12-19) and in Google AI Studio; Google states the free tier is not guaranteed capacity. One question = 2 requests (1 embedding + 1 generation), spaced by `PROVIDER_MIN_INTERVAL`, and a 429 falls back to the other provider. |
 | FAISS index | 0 | flat index, 48 vectors, in the repo |
 | hosting | 0 | Streamlit Community Cloud, CPU only |
@@ -226,9 +226,9 @@ unavailable and this is a direct extraction from the file.
 **The demo sleeps.** Community Cloud puts a public app to sleep after 12 hours without visitors, so
 on presentation day open the URL a minute early. If the page offers a wake button, press it and give
 the app about 30 seconds to start (measured: ~30 s from wake to the chat box appearing). A fresh
-answer then takes about 5-20 s (two provider round-trips; the host's link to the provider is the
-variable), and the same question again comes back from the answer cache in about 2 s, with no provider
-call at all.
+answer then takes about 5-45 s (two provider round-trips; the host's link to the provider is the
+variable, and on Community Cloud it measured 10-25 s per call), and the same question again comes back
+from the answer cache in about 2 s, with no provider call at all.
 
 ## Known limitations
 
