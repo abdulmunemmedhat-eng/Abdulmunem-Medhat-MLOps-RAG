@@ -407,6 +407,10 @@ class RagLLM:
                use_cache: bool = True, history: list[str] | None = None,
                _allow_fallback: bool = True) -> dict:
         started = time.monotonic()
+        # An answer written inside a conversation belongs to that conversation. Serving
+        # it later for the same words is how a refund question came back with the
+        # founding year in front of it: the cache never looked at what was around it.
+        use_cache = use_cache and not history
         asked = question
         question = self.standalone(question, history)
         key = self._cache_key(question, k)
