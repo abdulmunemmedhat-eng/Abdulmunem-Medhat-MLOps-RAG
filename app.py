@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 
 import streamlit as st
 
-from src.rag import Rag
+from src.rag import Rag, analyze
 from src.ui import STATE_STYLE, detect_state, sources_line, unique_sources
 
 st.set_page_config(page_title="MLOps MENA assistant", page_icon="🤖", layout="centered")
@@ -101,7 +101,8 @@ AR = {
     "sources": "المصادر",
     "passage": "المقطع الأصلي من الملف",
     "extractive": "إجابة استخراجية (بدون مفتاح)",
-    "fallback": "الموديل مش متاح دلوقتي — دي إجابة مستخرجة من الملف على طول، من غير صياغة.",
+    "fallback": "الموديل مش متاح دلوقتي — دي أقرب ٣ مقاطع من الملف نفسه، من غير صياغة.",
+    "closest": "أقرب مقاطع تانية من الملف",
     "fetching": "بجيب الإجابة من الملف...",
 }
 EN = {
@@ -109,7 +110,8 @@ EN = {
     "examples": "Examples",
     "sources": "Sources",
     "passage": "Source passage from the PDF",
-    "fallback": "The model is unavailable right now - this is a direct extraction from the file, not a written answer.",
+    "fallback": "The model is unavailable right now - these are the 3 closest passages from the file itself, not a written answer.",
+    "closest": "Next closest passages from the file",
     "fetching": "Fetching the answer...",
 }
 
@@ -411,15 +413,37 @@ if prompt:
         passage = next((c["text"] for c in rag.chunks if c["chunk_id"] == result.get("chunk_id")), "")
         arabic = result["lang"] == "ar"
         answer = pick_answer(result, passage)
+        # Three passages, one per section, so a reader still sees where the answer
+        # could have come from when the model is down. The first is the answer itself.
+        extras, seen = [], {(result["section"], result["page"])}
+        try:
+            pool = rag.retrieve(analyze(prompt), k=10)
+        except Exception:                      # noqa: BLE001 - the card above still stands
+            pool = []
+        for cand in pool:
+            chunk = cand["chunk"]
+            if (chunk["section"], chunk["page"]) in seen:
+                continue
+            seen.add((chunk["section"], chunk["page"]))
+            extras.append({"section": chunk["section"], "page": chunk["page"],
+                           "text": chunk["text"][:320]})
+            if len(extras) == 2:
+                break
         payload = {"content": answer,
                    "state": detect_state(answer, bool(result.get("refused"))),
                    "arabic": arabic,
                    "sources": [{"section": result["section"], "page": result["page"]}],
                    "passage": passage,
+                   "extras": extras,
                    "mode": f'extractive · page {result["page"] or "-"}'}
     with st.chat_message("assistant"):
         if fell_back:
             st.warning(AR["fallback"] if payload["arabic"] else EN["fallback"])
         render_card(payload["content"], payload["state"], payload["arabic"],
                     payload["sources"], payload["passage"], payload["mode"])
+        if payload.get("extras"):
+            st.caption(AR["closest"] if payload["arabic"] else EN["closest"])
+            for extra in payload["extras"]:
+                st.markdown(f"**{extra['section']}** — page {extra['page']}")
+                st.caption(extra["text"].replace("\n", " "))
     st.session_state.messages.append({"role": "assistant", **payload})

@@ -36,6 +36,10 @@ PROMPT_VERSION = "3"      # part of the cache key: a prompt edit never serves an
 DISPLAY_VERSION = "3"     # part of the cache key: a display change retires answers too
 SEMANTIC_THRESHOLD = 0.90
 
+# (provider, embed_model, normalized question) -> unit vector. Per process, never on disk:
+# the two providers have different widths and a mixed vector would break FAISS.
+_EMBED_CACHE: dict[tuple[str, str, str], "np.ndarray"] = {}
+
 SYSTEM = """You are the MLOps MENA community assistant. You answer from the passages given to you and nothing else.
 
 Rules:
@@ -114,8 +118,22 @@ class RagLLM:
 
     # ------------------------------------------------------------------ retrieval
     def _embed_question(self, question: str) -> np.ndarray:
+        # Cached under (provider, embed_model, normalized question): SovereignEG returns
+        # 768 floats and Gemini 3072, and a vector of the wrong width breaks FAISS.
+        norm = " ".join(question.split()).strip().casefold()
+        key = (self.provider.name, getattr(self.provider, "embed_model", ""), norm)
+        hit = _EMBED_CACHE.get(key)
+        if hit is not None:
+            return hit
         vector = np.array(self.provider.embed([question]), dtype="float32")
+        if vector.shape[1] != self.index.d:
+            raise ProviderError(
+                f"{self.provider.name} returned {vector.shape[1]}-dim vectors but its "
+                f"index holds {self.index.d}-dim ones")
         faiss.normalize_L2(vector)
+        if len(_EMBED_CACHE) > 512:
+            _EMBED_CACHE.clear()
+        _EMBED_CACHE[key] = vector
         return vector
 
     def retrieve(self, question: str, k: int = 5, pool: int = 20,
@@ -279,7 +297,8 @@ class RagLLM:
 
     # ------------------------------------------------------------------- answering
     def answer(self, question: str, k: int = 5, max_tokens: int = 700,
-               use_cache: bool = True, history: list[str] | None = None) -> dict:
+               use_cache: bool = True, history: list[str] | None = None,
+               _allow_fallback: bool = True) -> dict:
         asked = question
         question = self.standalone(question, history)
         key = self._cache_key(question, k)
@@ -291,7 +310,21 @@ class RagLLM:
             if cached:
                 cached["cached"] = True
                 return cached
-        vector = self._embed_question(question)
+        try:
+            vector = self._embed_question(question)
+        except (RateLimited, ProviderError) as exc:
+            # The embedding step itself failed, so this index has no query vector at all:
+            # only here does the other provider answer from its own index.
+            other = self._other_provider() if _allow_fallback else None
+            if other is None:
+                raise
+            print(f"[warn] {self.provider.name} embedding failed ({exc}); "
+                  f"answering with {other.provider.name}")
+            res = other.answer(asked, k=k, max_tokens=max_tokens, use_cache=use_cache,
+                               history=history, _allow_fallback=False)
+            res["provider_fallback"] = other.provider.name
+            res["fallback_reason"] = f"embedding: {exc}"[:200]
+            return res
         if use_cache:
             near = self._semantic_hit(vector, question)
             if near:
@@ -306,7 +339,6 @@ class RagLLM:
         messages = [{"role": "system", "content": system},
                     {"role": "user", "content": "Passages:\n" + "\n\n".join(passages)
                                                 + f"\n\nQuestion: {question}"}]
-        key = self._cache_key(question, k)
         key = self._cache_key(question, k)
         if use_cache:
             cached = self._cache_get(key)
@@ -360,6 +392,9 @@ class RagLLM:
                   "chat_model": detail.get("model", getattr(self.provider, "chat_model", "")),
                   "finish_reason": detail.get("finish_reason"),
                   "fallback": detail.get("fallback"), "cached": False}
+        if result["provider"] != self.provider.name:
+            # the chat call moved to the other provider but kept these same passages
+            result["provider_fallback"] = result["provider"]
         self._log({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "q": question,
                    "provider": result["provider"], "finish_reason": result["finish_reason"],
                    "reasoning_chars": detail.get("reasoning_chars", 0),
