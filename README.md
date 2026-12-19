@@ -91,7 +91,8 @@ SovereignEG's free Student plan requires university verification; any reviewer w
 | `GEMINI_API_KEY` | — | Gemini key (chat + embeddings), used as fallback |
 | `GEMINI_EMBED_MODEL` | `gemini-embedding-001` | 3072-dim embeddings |
 | `GEMINI_CHAT_MODEL` | `gemini-flash-lite-latest` | chat model (`gemini-flash-latest` timed out on the key we tested; `gemini-2.0-flash` is retired with a 404) |
-| `PROVIDER_MIN_INTERVAL` | `4.0` | seconds between provider requests (client-side pacing) |
+| `PROVIDER_MIN_INTERVAL` | `1.5` | seconds between requests, applied **only after a 429**: pacing reacts to pressure instead of taxing every call. `0` disables it. |
+| `PROVIDER_PRESSURE_WINDOW` | `60` | seconds the pacing stays on after the last 429 |
 
 Copy `.env.example` to `.env` and fill one provider; `.env` is git-ignored.
 
@@ -109,14 +110,14 @@ Both index files are small (a few hundred KB) and committed, so the deployed app
 
 ## Free tier and cost
 
-The project costs the author nothing. The 1.8189 EGP below is metered against a free Student-plan
-credit, not money paid, and a reader without that credit runs the same app at **$0** with a free
-Google AI Studio key. The table lists what each part costs and the limit it imposes.
+**Expected monthly out-of-pocket cost: $0** (1.82 EGP metered against the free SovereignEG Student
+credit during Dec 2026 dev & evaluation; $0 on Gemini Free Tier for any user without a student
+account). The table lists what each part costs and the limit it imposes.
 
 | item | cost | limit we hit or rely on |
 |---|---|---|
 | SovereignEG, Student plan | metered: **1.8189 EGP spent in December 2026** on the author's key (≈$0.04); no card, no paid plan | **20 requests/minute across the organisation** on the included models (the API returns 429 and names the plan); the key page also shows a 1,000/min limit. One question = 2 requests (embedding + generation). The spend is per request, so a month of heavy testing lands under 2 EGP rather than at exactly 0. |
-| Gemini free tier | 0 USD | Free-tier limits are **per project and per model**, counted as requests per minute (RPM), tokens per minute (TPM, input) and requests per day (RPD, reset at midnight Pacific). They are set per model and shown for the key's project on [ai.google.dev/gemini-api/docs/rate-limits](https://ai.google.dev/gemini-api/docs/rate-limits) (checked 2026-12-19) and in Google AI Studio; Google states the free tier is not guaranteed capacity. One question = 2 requests (1 embedding + 1 generation), spaced by `PROVIDER_MIN_INTERVAL`, and a 429 falls back to the other provider. |
+| Gemini free tier | 0 USD | Free-tier limits are **per project and per model**, counted as requests per minute (RPM), tokens per minute (TPM, input) and requests per day (RPD, reset at midnight Pacific). They are set per model and shown for the key's project on [ai.google.dev/gemini-api/docs/rate-limits](https://ai.google.dev/gemini-api/docs/rate-limits) (checked 2026-12-19) and in Google AI Studio; Google states the free tier is not guaranteed capacity. One question = 2 requests (1 embedding + 1 generation); a 429 turns on client-side pacing and, after the retries, falls back to the other provider. |
 | FAISS index | 0 | flat index, 48 vectors, in the repo |
 | hosting | 0 | Streamlit Community Cloud, CPU only |
 | local model | none | query embedding comes from the API |
@@ -127,7 +128,7 @@ SovereignEG's free Student plan requires university verification; any reviewer w
 Protection built for the demo:
 
 1. **Answer cache** — the same question returns the stored answer with no API call (`data/cache/answers/<hash>.json`).
-2. **Pacing + retry** — requests are spaced by `PROVIDER_MIN_INTERVAL`; a 429 is retried with 3/6/9 s backoff.
+2. **Pacing + retry** — a 429 turns on client-side pacing (`PROVIDER_MIN_INTERVAL`, 1.5 s) for the next minute and is retried with 3/6/9 s backoff; with no 429 the calls go out as fast as the provider answers.
 3. **Provider fallback** — on a 429 or provider failure the other provider answers, using its own index.
 4. **Empty-answer guard** — `finish_reason` is logged to `data/logs/llm_calls.jsonl`; an empty answer is retried once with triple the token budget, and if it is still empty the app shows the top retrieved passage with its page instead of an empty bubble.
 

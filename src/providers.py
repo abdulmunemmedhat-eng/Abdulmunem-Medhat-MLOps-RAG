@@ -39,12 +39,26 @@ class RateLimited(ProviderError):
 # 1.5 s = 40 requests/minute: the key's dashboard shows a 1,000/min limit, and a
 # question costs 2-3 requests, so the old 4 s was adding ~10 s of pure waiting.
 _PACE = float(os.environ.get("PROVIDER_MIN_INTERVAL", "1.5"))
+# Pacing is a reaction to pressure, not a tax on every call: the wait only applies
+# for a minute after the provider actually returned 429. A quiet provider is asked
+# as fast as it answers, which is what a live demo needs; a busy one is slowed
+# down until it stops complaining.
+_PRESSURE_WINDOW = float(os.environ.get("PROVIDER_PRESSURE_WINDOW", "60"))
 _pace_lock = threading.Lock()
 _last_call = [0.0]
+_last_429 = [0.0]
+
+
+def _note_pressure() -> None:
+    _last_429[0] = time.monotonic()
 
 
 def _pace_wait() -> None:
+    if _PACE <= 0:
+        return
     with _pace_lock:
+        if time.monotonic() - _last_429[0] > _PRESSURE_WINDOW:
+            return
         now = time.monotonic()
         wait = _PACE - (now - _last_call[0])
         if wait > 0:
@@ -65,6 +79,7 @@ def _post(url: str, payload: dict, headers: dict, timeout: int = 180, retries: i
             detail = exc.read().decode("utf-8", "replace")[:300]
             last = ProviderError(f"{exc.code} from {url}: {detail}")
             if exc.code == 429:
+                _note_pressure()
                 # short backoff first: a demo answer is worth waiting seconds for,
                 # not minutes. After the last attempt the caller can fall back.
                 if attempt + 1 >= retries:
