@@ -4,6 +4,6 @@
   "index_file": "data/index/faiss_gemini.bin",
   "dim": 3072,
   "count": 61,
-  "corpus_hash": "05ac87cca5a5ec0eafb7e1cc3bae87e3",
+  "corpus_hash": "a6ede783b78e4c4f3a9cc702501fa63e",
   "built_from": "data/clean_kb.jsonl"
 }

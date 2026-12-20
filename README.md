@@ -383,8 +383,8 @@ with the reason and the fix under it, so a degraded answer path is never silent.
 make verify     # tests, then the README numbers, then the extractive path
 ```
 
-1. `pytest` - the chunker's Q/A invariant, the vector hash against `meta.json`, the README
-   numbers, the vector badge.
+1. `pytest` - the chunker's Q/A invariant, the static vector hash against `meta.json`, both
+   provider indexes against the corpus, the README numbers, the vector badge.
 2. `scripts/readme_stats.py --check` - the README block and tokens still describe the files.
 3. `eval/run_static.py --fail-under 22` - the deployed extractive path (static vectors, no
    LLM, no key) on `eval/questions30.jsonl`; the run fails the gate below 22/30.
@@ -443,7 +443,7 @@ scripts/build_index.py   embeddings -> FAISS, one file per provider
 tools_build_vectors.py   the extractive path's vectors (fastembed ONNX) + meta.json hash
 scripts/readme_stats.py  writes and checks every generated number in this README
 Makefile                 make verify: tests + numbers + the extractive 30-question bar
-tests/                   the invariants: Q/A pairing, vector hash, README, vector badge
+tests/                   the invariants: Q/A pairing, vector hash, provider indexes, README
 src/rag.py               no-LLM retriever (BM25F + char n-gram + static sentence vectors)
 src/rag_llm.py           hybrid retriever + LLM answer with code-mapped citations
 src/providers.py         SovereignEG / Gemini behind environment variables
