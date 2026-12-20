@@ -1,0 +1,10 @@
+{"id":"x01","lang":"ar-eg","q":"مين اللي أسّس المجتمع ده؟","expect":"Aya Nasser Salama (founder)","pages":[5,8],"keywords":["founder","آية","aya"],"oos":false}
+{"id":"x02","lang":"ar-eg","q":"كام واحد في المجتمع على الديسكورد؟","expect":"900+ on Discord","pages":[2,3],"keywords":["900"],"oos":false}
+{"id":"x03","lang":"ar-eg","q":"الورشة الأوفلاين في أسيوط كانت في أنهي جامعة؟","expect":"Badr University in Assiut","pages":[18,7],"keywords":["badr","بدر"],"oos":false}
+{"id":"x04","lang":"ar-eg","q":"كورس MLOps Practitioner فيه كام واحد مسجل؟","expect":"54 enrolled","pages":[9,10,7],"keywords":["54"],"oos":false}
+{"id":"x05","lang":"ar-eg","q":"مين كسب ماتش الأهلي والزمالك امبارح؟","expect":"out of scope","pages":[],"keywords":[],"oos":true}
+{"id":"x06","lang":"en","q":"Who is the Head of Artificial Intelligence at Unifonic on the speakers list?","expect":"Eng. Sameh Amin","pages":[8],"keywords":["sameh"],"oos":false}
+{"id":"x07","lang":"en","q":"When is the capstone project due?","expect":"Sunday 2026-12-13, 7:00 pm Cairo time","pages":[18,7],"keywords":["12-13","13 ديسمبر"],"oos":false}
+{"id":"x08","lang":"en","q":"Is the community content behind a paywall?","expect":"No - community content is never paywalled","pages":[2],"keywords":["paywall"],"oos":false}
+{"id":"x09","lang":"en","q":"What does the code of conduct say about sharing paid content?","expect":"don't share session links or paid content outside the course","pages":[17],"keywords":["paid content","session links"],"oos":false}
+{"id":"x10","lang":"en","q":"What is the weather going to be like in Cairo tomorrow?","expect":"out of scope","pages":[],"keywords":[],"oos":true}

@@ -42,12 +42,14 @@ def build_rag() -> tuple[Rag, str | None]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(ROOT / "reports" / "eval30_static.csv"))
+    ap.add_argument("--questions", default=str(QS),
+                    help="the question set to run (default: eval/questions30.jsonl)")
     ap.add_argument("--fail-under", type=int, default=None,
                     help="exit 1 when fewer than this many of the questions pass")
     ap.add_argument("--quiet", action="store_true", help="print the total only")
     args = ap.parse_args()
 
-    items = [json.loads(l) for l in QS.read_text().splitlines() if l.strip()]
+    items = [json.loads(l) for l in Path(args.questions).read_text().splitlines() if l.strip()]
     rag, vector_error = build_rag()
     if vector_error:
         print(f"[warn] static vectors unusable, BM25 only: {vector_error}")
