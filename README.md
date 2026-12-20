@@ -39,7 +39,7 @@ stale count in the documentation is a build error, not a typo someone has to not
 
 | set | passed | file |
 |---|---|---|
-| questions30 - static vectors (this build, no LLM) | 19/30 | `reports/eval30_static_after.csv` |
+| questions30 - static vectors (this build, no LLM) | 21/30 | `reports/eval30_static_after.csv` |
 | questions30 - BM25 only (vectors refused) | 17/30 | `reports/eval30_static_before.csv` |
 | questions30 - LLM, strict (recorded run) | 25/30 | `reports/eval_llm_30.csv` |
 | holdout17 - LLM, strict (recorded run) | 11/17 | `reports/eval_llm_holdout.csv` |
@@ -389,11 +389,12 @@ make verify     # tests, then the README numbers, then the extractive path
 3. `eval/run_static.py --fail-under 22` - the deployed extractive path (static vectors, no
    LLM, no key) on `eval/questions30.jsonl`; the run fails the gate below 22/30.
 
-Current standing: the extractive path passes **19/30**, so the gate is **red** at a bar
-of ?. Retrieval is not the cause - the expected page is inside the top 5 for every
-in-scope question (26/26) - the answer *sentence* picked inside that page is. Fixing the
-selection is a separate change; the bar stays at 22 so the gate cannot quietly pass a
-regression.
+Current standing: the extractive path passes **21/30**, so the gate is **red** at a bar
+of 22/30. Retrieval is not the cause - the expected page is inside the top 5 for every
+in-scope question (26/26) - the answer *sentence* picked inside that page is. The junk
+filter in `src/junkfilter.py` drops headings, navigation lines and cut-off fragments and
+moved the extractive path from 19 to 21; what is left is ranking, which is a separate
+change. The bar stays at 22 so the gate cannot quietly pass a regression.
 
 ## Cleaning, in one paragraph
 

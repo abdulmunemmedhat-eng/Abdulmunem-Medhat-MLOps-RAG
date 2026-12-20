@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import llm
+from .junkfilter import junk_reason
 from .normalize import search_form
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -780,6 +781,12 @@ class Rag:
             if chunk["section"] == "Front matter":
                 continue  # the cover page repeats facts stated in the body
             text = sent["text"]
+            # A heading, a navigation line or the half of a sentence the PDF's
+            # line break cut off is not an answer, whatever it scores: it is not
+            # a candidate at all.  The rules only look at the line's shape and at
+            # the section it came from (see src/junkfilter.py).
+            if junk_reason(text, chunk) is not None:
+                continue
             toks_list = tokenize(text)
             toks = set(toks_list)
             hits = self._group_hits(groups, toks)
@@ -872,6 +879,8 @@ class Rag:
                 text_out, moved = sent["next"], True
                 win_idx = i + 1  # the window belongs to the answer, not the question
                 score += 0.01
+            if moved and junk_reason(text_out, chunk) is not None:
+                continue  # the line the question was moved onto is junk too
             if _is_heading_like(text_out):
                 score -= 0.60
             if _is_question_line(text_out):
