@@ -463,6 +463,7 @@ class Rag:
         self.vecs = None
         self.sent_vecs = None
         self.static_vectors = False
+        self.vector_error: str | None = None   # why the committed vectors are not in use
         self.term_sents: dict[str, list[int]] = {}
         self._build_char_index()
         # words that the document itself uses as section titles ("Partners",
@@ -527,20 +528,30 @@ class Rag:
         chunk_file = base / "chunks.npy"
         sent_file = base / "sentences.npy"
         if not chunk_file.exists() or not sent_file.exists():
-            raise FileNotFoundError("precomputed vectors missing: run tools_build_vectors.py")
+            raise FileNotFoundError(
+                "precomputed vectors missing under data/index; run python3 tools_build_vectors.py")
         meta_file = base / "meta.json"
         if meta_file.exists():
             meta = json.loads(meta_file.read_text())
-            want = hashlib.sha256(CHUNKS.read_bytes()).hexdigest()[:16]
-            if meta.get("chunks_jsonl_sha256_16") != want:
+            want = hashlib.sha256(CHUNKS.read_bytes()).hexdigest()
+            have = meta.get("chunks_jsonl_sha256") or ""
+            # the vectors belong to one corpus: a rebuild of clean/chunks.jsonl
+            # without a rebuild of data/index is caught here, by hash, not by count
+            if have and have != want:
                 raise ValueError(
-                    "precomputed vectors are from a different corpus; rebuild with tools_build_vectors.py")
+                    f"precomputed vectors are from a different corpus (meta sha256 {have[:16]}, "
+                    f"corpus {want[:16]}); run python3 tools_build_vectors.py")
+            if not have and meta.get("chunks_jsonl_sha256_16") != want[:16]:
+                raise ValueError(
+                    "precomputed vectors are from a different corpus "
+                    f"(meta sha256 {meta.get('chunks_jsonl_sha256_16')}, corpus {want[:16]}); "
+                    "run python3 tools_build_vectors.py")
         chunks = np.load(chunk_file)
         sents = np.load(sent_file)
         if chunks.shape[0] != len(self.chunks) or sents.shape[0] != len(self.sents):
             raise ValueError(
                 f"vector files do not match the corpus ({chunks.shape[0]}/{len(self.chunks)} chunks, "
-                f"{sents.shape[0]}/{len(self.sents)} sentences); rebuild with tools_build_vectors.py")
+                f"{sents.shape[0]}/{len(self.sents)} sentences); run python3 tools_build_vectors.py")
         self.vecs = chunks
         self.sent_vecs = sents
         self.static_vectors = True

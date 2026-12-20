@@ -71,3 +71,27 @@ def unique_sources(sources: list[dict], limit: int = 3) -> list[dict]:
         if len(out) >= limit:
             break
     return out
+
+
+def vector_banner(rag) -> dict:
+    """What the sidebar says about the extractive path's vectors.
+
+    Problem 1: the committed vectors were built from an older corpus, so
+    `Rag._load_static_vectors` refused them and the app answered from BM25 alone
+    without saying so. A degraded path is a fact about the answer, so it is shown:
+    {"state": "bm25", "badge": <one line>, "detail": <why and how to fix>} or
+    {"state": "ok", "badge": <what is loaded>, "detail": ""}.
+    """
+    error = getattr(rag, "vector_error", None)
+    if error:
+        return {
+            "state": "bm25",
+            "badge": "⚠️ وضع BM25 فقط: الفيكتورز مش متطابقة مع الكوربس، "
+                     "فالإجابة الاستخراجية بتدور بالكلمات المفتاحية بس (من غير تشابه دلالي).",
+            "detail": f"{error}\nالإصلاح: python3 tools_build_vectors.py ثم أعد تشغيل التطبيق.",
+        }
+    return {
+        "state": "ok",
+        "badge": f"فيكتورز مطابقة: {len(getattr(rag, 'chunks', []))} تشنك",
+        "detail": "",
+    }

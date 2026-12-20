@@ -76,8 +76,11 @@ MIN_CHARS = 200         # a piece smaller than this is glued to the one before i
 MAX_TABLE_CHARS = 900   # a table stays whole until this, then the header repeats
 SENT_SPLIT = re.compile(r"(?<=[.!?؟])\s+|\n+")
 # A Q/A pair is one logical unit: the FAQ is 21 questions in one record, and read
-# as a single chunk none of them could win a retrieval on its own.
+# as a single chunk none of them could win a retrieval on its own.  The split is
+# *before* each question line, so a block is one question and its answer.
 QA_SPLIT = re.compile(r"\n(?=(?:Q|س)\s*[:.])")
+Q_LINE = re.compile(r"^(?:Q|س)\s*[:.]", re.I)
+A_LINE = re.compile(r"^(?:A|ج)\s*[:.]", re.I)
 
 
 def split_sentences(text: str) -> list[str]:
@@ -89,20 +92,70 @@ def logical_units(text: str) -> list[str]:
 
     A chunk is built from whole units, never from the middle of one, so the section
     a piece belongs to keeps its meaning when it is retrieved alone.
+
+    A Q/A pair is the unit, not the question line and the answer line: the old
+    split walked the FAQ line by line, so "Q: Do I need an ML background?" could
+    end one chunk while its answer opened the next, and a retriever that found the
+    question had nothing to quote.
     """
     units: list[str] = []
+    pending = ""                       # a question whose answer is in the next block
     for block in QA_SPLIT.split(text):
-        for line in block.split("\n"):
-            line = line.strip()
-            if line:
-                units.append(line)
+        lines = [line.strip() for line in block.split("\n") if line.strip()]
+        if not lines:
+            continue
+        if pending:
+            lines[0] = f"{pending}\n{lines[0]}"
+            pending = ""
+        if Q_LINE.match(lines[0]):
+            question = lines[0]
+            answer = [line for line in lines[1:] if not Q_LINE.match(line)]
+            if answer:
+                units.append("\n".join([question] + answer))
+            else:                       # a question with no answer here: keep it with the next
+                pending = question
+            continue
+        units.extend(lines)
+    if pending:
+        units.append(pending)
     return units
+
+
+def _qa_parts(unit: str) -> list[str] | None:
+    """Split an oversized Q/A unit inside the answer only, question repeated.
+
+    Returns None when the unit is not a Q/A pair.  Every part keeps the question
+    line on top, so a part read on its own still says what it answers, and no
+    part ever cuts a sentence in half.
+    """
+    lines = unit.split("\n")
+    if not lines or not Q_LINE.match(lines[0]):
+        return None
+    question, answer = lines[0], "\n".join(lines[1:]).strip()
+    if not answer:
+        return [question]
+    parts, cur = [], ""
+    for sent in split_sentences(answer):
+        if cur and len(question) + len(cur) + len(sent) + 2 > TARGET_CHARS:
+            parts.append(cur)
+            cur = sent
+        else:
+            cur = f"{cur} {sent}".strip()
+    if cur:
+        parts.append(cur)
+    # every part carries the question, and the answer marker, so a part read on
+    # its own still reads as one question and its answer
+    return [f"{question}\nA: {part}" if i else f"{question}\n{part}"
+            for i, part in enumerate(parts)]
 
 
 def _split_long(unit: str) -> list[str]:
     """One unit longer than a chunk: pack its sentences, keep them in order."""
     if len(unit) <= MAX_CHARS:
         return [unit]
+    qa = _qa_parts(unit)
+    if qa is not None:
+        return qa                     # a Q/A unit is cut inside the answer only
     out, cur = [], ""
     for sent in split_sentences(unit):
         if cur and len(cur) + len(sent) + 1 > TARGET_CHARS:
