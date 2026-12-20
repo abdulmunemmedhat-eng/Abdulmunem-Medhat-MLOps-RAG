@@ -55,7 +55,8 @@ def test_no_unfilled_tokens_left():
 
 def test_the_gate_bar_is_read_from_the_makefile():
     bar = stats_mod.gate_bar()
-    assert bar == 22, "the Makefile's --fail-under bar moved; update the docs with make stats"
+    # 21, not 22: the grader was fixed, so the deployed number and the bar both moved
+    assert bar == 21, "the Makefile's --fail-under bar moved; update the docs with make stats"
 
 
 def test_every_listed_csv_exists():

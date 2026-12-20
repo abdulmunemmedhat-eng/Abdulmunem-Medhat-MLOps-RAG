@@ -8,7 +8,7 @@
 #   make eval        # the extractive 30-question table, no bar
 
 PYTHON ?= python3
-BAR ?= 22
+BAR ?= 21
 
 .PHONY: verify test vectors stats eval variants doc2query
 

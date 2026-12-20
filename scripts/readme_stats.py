@@ -143,6 +143,12 @@ def render_block(s: dict[str, str]) -> str:
         f"`make verify` bar: **{s['GATE_BAR']}** on the extractive path (`eval/run_static.py",
         f"--fail-under {s['GATE_BAR'].split('/')[0]}`), from `eval/questions30.jsonl`.",
         "",
+        f"The extractive path's real number is **{s['GATE_BAR']}**. الرقم مقيس بـgrader بيرفض الإجابات",
+        "المطوّلة والمزيّفة: the fact has to stand as its own word in a sentence whose own",
+        "page is an expected page, the citation has to be an expected page, and a quoted",
+        "answer longer than 3x its reference sentence is not a full pass",
+        "(`eval/grade_rules.py`).",
+        "",
         END,
     ]
     return "\n".join(lines)

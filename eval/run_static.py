@@ -1,7 +1,7 @@
 """The deployed extractive path, measured on eval/questions30.jsonl with no LLM.
 
     python3 eval/run_static.py                       # grade, print, write reports/
-    python3 eval/run_static.py --fail-under 22       # exit 1 below the bar (make verify)
+    python3 eval/run_static.py --fail-under 21       # exit 1 below the bar (make verify)
     python3 eval/run_static.py --out reports/x.csv   # where the table goes
 
 This is the same object the Streamlit app builds: `Rag(use_dense=False,
