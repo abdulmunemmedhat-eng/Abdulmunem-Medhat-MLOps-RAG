@@ -216,17 +216,74 @@ NAME_RE = re.compile(r"\b[A-Z][a-z]{2,}\s+[A-Z][a-z]{2,}")
 # so outside the honorific form they are not detected, and the feature stays 0.
 PROPER_RE = re.compile(r"(?:\b(?:Eng|Dr|Mr|Ms|Prof)\.?\s+[A-Z\u0600-\u06FF]|[مأد]\.\s*[\u0600-\u06FF])")
 DIGIT_RE = re.compile(r"[0-9\u0660-\u0669]")
-WEIGHT_FEATURES = ("bm25", "sim", "num", "name", "row")
+WEIGHT_FEATURES = ("bm25", "sim", "num", "name", "row", "qcov", "hpos")
+
+# A section whose heading is repeated inside every one of its own sentences says
+# nothing about position, so its heading distance is held at this midpoint.
+HEADING_NEUTRAL = 0.5
 
 
-def sentence_features(text: str, bm25: float, sim: float) -> dict[str, float]:
-    """The five features a candidate sentence is ordered by, and nothing else.
+def question_coverage(terms: list[str], text: str) -> float:
+    """Share of the question's content words that the sentence actually carries.
+
+    A ratio, not a count: two sentences that both hold one of the question's
+    words are equal on it however long they are, so the count cannot come back
+    as "the sentence that repeats more words wins" - the failure the two-sentence
+    answer set was measuring.  The words are the ones `analyze` keeps, so the
+    interrogatives, the function words and the Egyptian fillers are already out,
+    and both sides are compared in the folded form the grader matches in, so an
+    Arabic question and an English sentence meet on the same word.
+    """
+    words = {t for t in terms if t}
+    if not words:
+        return 0.0
+    toks = set(tokenize(text))
+    return sum(1 for w in words if w in toks) / len(words)
+
+
+def heading_positions(sents: list[dict], chunk_sents: dict[int, list[int]]) -> list[float]:
+    """Where a sentence sits relative to the heading of its own section, in [0, 1].
+
+    1.0 for the sentence the heading introduces, falling to 0.0 for the last
+    sentence of the section.  The heading is never pasted onto the sentence text:
+    that is what broke the context experiment, because the section's own words
+    are exactly what a question about the section asks for, and every sentence in
+    the section would then carry them.  This measures distance only.
+
+    A section whose heading is repeated inside every one of its own sentences
+    (a table that restates its title in each row) carries no positional signal at
+    all, so the whole section is held at HEADING_NEUTRAL instead of being ranked
+    by a position that means nothing there.
+    """
+    out = [HEADING_NEUTRAL] * len(sents)
+    for ids in chunk_sents.values():
+        if not ids:
+            continue
+        head = set(tokenize(sents[ids[0]]["chunk"]["section"]))
+        repeated = bool(head) and all(
+            head <= set(tokenize(sents[i]["text"])) for i in ids)
+        n = len(ids)
+        for pos, i in enumerate(ids):
+            if repeated:
+                out[i] = HEADING_NEUTRAL
+            elif n == 1:
+                out[i] = 1.0
+            else:
+                out[i] = 1.0 - pos / (n - 1)
+    return out
+
+
+def sentence_features(text: str, bm25: float, sim: float,
+                      qcov: float = 0.0, hpos: float = HEADING_NEUTRAL) -> dict[str, float]:
+    """The seven features a candidate sentence is ordered by, and nothing else.
 
     bm25  the sentence-level BM25 score for the question's terms
     sim   cosine similarity of the sentence vector and the query vector
     num   1 when the line carries a digit (a price, a count, a date)
     name  1 when the line carries a proper name (see PROPER_RE, has_person)
     row   1 when the line is a table row (two or more pipes)
+    qcov  share of the question's content words this sentence carries (0..1)
+    hpos  where the sentence sits under its section heading (1 near, 0 far)
 
     Sentence length is deliberately not one of them.
     """
@@ -238,11 +295,13 @@ def sentence_features(text: str, bm25: float, sim: float) -> dict[str, float]:
         "num": 1.0 if DIGIT_RE.search(text) else 0.0,
         "name": 1.0 if (PROPER_RE.search(text) or has_person(text) or capitalised) else 0.0,
         "row": 1.0 if text.count("|") >= 2 else 0.0,
+        "qcov": float(qcov),
+        "hpos": float(hpos),
     }
 
 
 def weighted_score(feats: dict[str, float], weight: dict) -> float:
-    """A linear score over the five standardised features."""
+    """A linear score over the standardised features of the weight file."""
     total = float(weight.get("intercept", 0.0))
     for name, mean, std, coef in zip(WEIGHT_FEATURES, weight["mean"], weight["std"],
                                      weight["coef"]):
@@ -500,6 +559,10 @@ class Rag:
         self.chunk_sents: dict[int, list[int]] = {}
         for idx, sent in enumerate(self.sents):
             self.chunk_sents.setdefault(sent["chunk_idx"], []).append(idx)
+        # where each sentence sits under its own section heading, for the
+        # weighted ranking (see heading_positions); computed once, never on the
+        # answer path
+        self.sent_hpos = heading_positions(self.sents, self.chunk_sents)
         self.vocab = {t for doc in self.docs for t in doc}
         # Experiment (eval only): a sentence is ranked together with the context
         # the document gives it - the chunk title, the section label and, for a
@@ -1082,7 +1145,9 @@ class Rag:
                    "cov": round(cov, 3), "chunk": chunk, "moved": moved,
                    "sec_cov": round(sec_cov, 3), "idx": win_idx}
             if bm_sent is not None:
-                row["feats"] = sentence_features(text_out, bm_sent[i], float(sims[i]))
+                row["feats"] = sentence_features(text_out, bm_sent[i], float(sims[i]),
+                                                 question_coverage(q.raw_terms, text_out),
+                                                 self.sent_hpos[i])
             out.append(row)
         if self.sentence_weight is not None:
             for row in out:

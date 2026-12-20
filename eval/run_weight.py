@@ -11,6 +11,10 @@ weighted features instead of the hand-tuned score.
 
 `pass` and `full` are `eval/grade_rules.py`, the same rules every other table in
 reports/ uses; `gold_chars` comes from the same corpus sentence pool.
+
+A question that passes in the first column and not in the second is printed with
+the answer it got, the page it cited and the reason the grader gave it, so a
+drop is always visible with its cause instead of only as a count.
 """
 from __future__ import annotations
 
@@ -90,7 +94,7 @@ def main() -> int:
         result["sets"][name] = {"baseline": b, "weighted": w,
                                 "dropped": dropped, "gained": gained}
         for label, rows in (("base", b_rows), ("weight", w_rows)):
-            out = Path(args.out).with_name(f"eval_weight_{label}_{name}.csv")
+            out = Path(args.out).with_name(f"{Path(args.out).stem}_{label}_{name}.csv")
             with out.open("w", newline="") as fh:
                 writer = csv.DictWriter(fh, fieldnames=list(rows[0]))
                 writer.writeheader()
@@ -103,7 +107,11 @@ def main() -> int:
         for r, wr in zip(b_rows, w_rows):
             if r["pass"] != wr["pass"]:
                 print(f"    {r['id']}: {r['pass']} -> {wr['pass']}  "
-                      f"({wr['cited_page']}) {wr['why'][:90]}")
+                      f"(page {r['cited_page']} -> {wr['cited_page']}) {wr['why'][:90]}")
+                print(f"       q: {r['question']}")
+                print(f"       expected: {r['expected']} on {r['expected_pages']}")
+                print(f"       was: {r['actual'][:120]}")
+                print(f"       now: {wr['actual'][:120]}")
 
     Path(args.out).write_text(json.dumps(result, indent=1, ensure_ascii=False))
     print(f"\nwrote {args.out}")

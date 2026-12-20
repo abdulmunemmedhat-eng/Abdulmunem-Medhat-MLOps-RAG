@@ -10,9 +10,11 @@ split is by page, never random: two questions written for sentences on the same
 page stay on the same side, so the held-out half cannot be answered by a
 neighbour the model has already seen.
 
-The five features are the ones the experiment allows and nothing else: sentence
+The seven features are the ones the experiment allows and nothing else: sentence
 BM25, the embedding similarity, "carries a digit", "carries a proper name",
-"is a table row".  Sentence length is not a feature.
+"is a table row", the share of the question's content words the sentence carries
+(a ratio), and where the sentence sits under its section heading.  Sentence
+length is not a feature, and the heading is never pasted onto the sentence.
 
 The model is a small logistic regression (Newton-Raphson on five columns, no
 library), trained to say "this candidate is the sentence the question came
@@ -33,12 +35,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from src.junkfilter import junk_reason  # noqa: E402
-from src.rag import WEIGHT_FEATURES, Rag, analyze, sentence_features, weighted_score  # noqa: E402
+from src.rag import (WEIGHT_FEATURES, Rag, analyze, question_coverage,  # noqa: E402
+                     sentence_features, weighted_score)
 
 DOC2QUERY = ROOT / "data" / "index" / "doc2query.jsonl"
 # the fitted weight is written next to the report, not into src/: this one was
 # measured and discarded (reports/eval_weight.md), so the app ships no weight file
-OUT = ROOT / "reports" / "sentence_weights_discarded.json"
+OUT = ROOT / "reports" / "sentence_weights_7.json"
 REPORT = ROOT / "reports" / "sentence_weight_train.json"
 
 # ---------------------------------------------------------------- question type
@@ -114,7 +117,9 @@ def features_for(rag: Rag, question: str, mask: np.ndarray) -> tuple[np.ndarray,
     idx = np.flatnonzero(mask)
     rows = []
     for i in idx:
-        f = sentence_features(rag.sents[i]["text"], bm[i], float(sims[i]))
+        text = rag.sents[i]["text"]
+        f = sentence_features(text, bm[i], float(sims[i]),
+                              question_coverage(q.raw_terms, text), rag.sent_hpos[i])
         rows.append([f[name] for name in WEIGHT_FEATURES])
     return idx, np.asarray(rows, dtype=float), q
 
