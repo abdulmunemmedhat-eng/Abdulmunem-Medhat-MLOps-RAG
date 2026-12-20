@@ -39,13 +39,47 @@ very just also there here their our your his her them us me my your""".split())
 # fillers.  They carry no content, so they must never count as "unknown words"
 # when deciding whether a question is inside the corpus.
 EGY_FUNCTION = set("""هتكون هيكون تكون يكون كانت كان هيفضل بتفضل بيفضل عايز عاوز عايزه اقدر أقدر ينفع ممكن
-بيقروا بيقرا بياخد بتاخد بيقدم بتقدم بيدير بتدير بيعمل بتعمل بيتكلم بتتكلم هرجع ارجع رجع رجعت فلوسي فلوس
+بيقروا بيقرا بياخد بتاخد بيقدم بتقدم بيدير بتدير بيعمل بتعمل بيتكلم بتتكلم هرجع ارجع رجع رجعت
 حاجة حاجات كده كدا برضو كمان بس لسه خلاص تاني أوي قوي جدا اوي عندهم عندنا عندك عندكو بتاع بتاعة بتاعهم
 اسمه اسمها معايا معاه معاهم منها منه عليه عليها فيها فيه ليه ليه يعني عشان علشان مش متبقى قد ايه قدإيه
 بقى بقي شوف قول قولي وريني خلي خليني نفس نفسي لوما لولا""".split())
 AR_STOP = set("""في من على عن الى إلى مع هذا هذه ذلك تلك التي الذي هو هي هم ان أن إن ما لا لم لن قد كل بعض غير بين او أو و ثم
 كان كانت يكون تكون هل ماذا كيف لماذا متى اين أين كم اي أي ده دي دا الي اللي يعني ممكن فيه فين ايه إيه مين ازاي إزاي بكام كام ليه
 عايز عاوز عندكم عندنا بتاع بتاعة بتاعه علي الي اللي نفس دا ده دي""".split())
+
+
+# The stop lists above are written in ordinary Arabic spelling, but every token
+# that reaches them has been through search_form() (ى→ي, ة→ه, أ→ا).  A word
+# spelled only the ordinary way therefore never met its own token: «امتى» sat in
+# AR_STOP while the token was «امتي», so the word survived the filter and was
+# then counted as content the corpus had never seen.  Both lists are folded once,
+# through the same function the tokens go through, and the folded forms are what
+# the filter compares.
+def _search_forms(words) -> set[str]:
+    """Every spelling of each word, as search_form() writes it."""
+    out: set[str] = set()
+    for w in words:
+        out |= set(search_form(w).split())
+    return out
+
+
+STOP = _search_forms(STOP)
+AR_STOP = _search_forms(AR_STOP)
+EGY_FUNCTION = _search_forms(EGY_FUNCTION)
+
+# «فلوس»/«فلوسي» were in the list above and are not function words: the money
+# is what the question asks about ("الفلوس بترجع في كام يوم؟"), and the lexicon
+# already maps it to refund/payment.  Read as a filler it was dropped from the
+# content words, and t03 lost the only word that says what it is about.
+#
+# Colloquial function words that were being counted as content: the pronouns,
+# the auxiliaries, the question words and the fillers an Egyptian question is
+# built from.  «لازم» «كلها» «أنا» «بأي» «منين» «ده» are the six that named it.
+EGY_FUNCTION |= _search_forms("""لازم كلها كله كلهم كلنا انا احنا انت انتي انتم باي منين ده دي دول
+كده كدا برضه بردك يعني عشان علشان ينفع محتاج خلاص تاني قوي شويه حالا
+عند عندي عندك عندنا عندهم عندكو معايا معاه معاهم فيه فيها منه منها عليه عليها ليه ليش
+امتي فين ازاي مين كام بكام قد قدإيه يبقى خلي خليني طيب ولا لأ ايوه نفس بتاع بتوع
+كمان بقى ايه إيه""".split())
 
 
 # ---------------------------------------------------------------- query side
@@ -118,6 +152,24 @@ SYNONYMS = {
     "مدرب": ["instructor"], "بيدرب": ["instructor"],
     "كاتب": ["author"], "كاتبه": ["author"], "مؤلف": ["author"],
     "بيقروه": ["reads", "book"], "بيقرا": ["reads"],
+    "الغي": ["cancel", "cancellation", "refund"], "الغيت": ["cancel", "refund"],
+    "بتتدرس": ["teach", "taught", "language"], "بيتدرس": ["teach"],
+    "بتدرس": ["teach"], "بيدرسو": ["teach"], "بيدرسوا": ["teach"],
+    "بتتعلم": ["learning", "learn"], "بيتعلم": ["learning", "learn"],
+    "بيدفع": ["payment", "pay"], "بتدفع": ["payment", "pay"],
+    "بتاخد": ["take", "duration"], "بياخد": ["take", "duration"],
+    "بتتدفع": ["payment", "pay"], "بيتدفع": ["payment", "pay"],
+    "تتدفع": ["payment", "pay"], "بندفع": ["payment", "pay"],
+    "ميعاد": ["deadline", "date", "schedule"], "الميعاد": ["deadline", "date"],
+    "مواعيد": ["schedule", "dates"], "كابستون": ["capstone"],
+    "تسليم": ["submission", "submit", "deadline"], "التسليم": ["submission", "deadline"],
+    "كويز": ["quiz"], "الكويز": ["quiz"], "امتحان": ["exam", "quiz"],
+    "سيشنز": ["sessions"], "سيشن": ["session"],
+    "بتاخدوا": ["take", "duration"], "بياخدوا": ["take", "duration"],
+    "بترجع": ["refund", "return"], "ترجع": ["refund", "return"],
+    "بتترجع": ["refund"], "بيسجل": ["enroll", "register"], "بتسجل": ["enroll", "register"],
+    "بتحصل": ["get", "obtain"], "بتطلع": ["issued", "issue"], "بيطلع": ["issued", "issue"],
+    "الشهاده": ["certificate"], "شهاده": ["certificate"],
     "بداية": ["start"], "نهاية": ["end"], "بعدين": ["after"],
     "تتخزن": ["stored", "drive", "folder"], "بتتخزن": ["stored", "drive"],
     "تخزين": ["storage", "drive", "folder"], "مخزن": ["stored", "archive"],
@@ -203,9 +255,10 @@ LEXICON = _fold_keys(LEXICON)
 EN_TO_AR = _fold_keys(EN_TO_AR)
 
 # adverbs and fillers that carry no content for retrieval
-EGY_FUNCTION |= {"دلوقتي", "دلوقتى", "كمان", "برضو", "بس", "خلاص", "أوي", "اوي"}
-EGY_FILLER = {"ولا", "لأ", "لا", "دلوقتي", "دلوقتى", "كمان", "برضو", "خلاص", "أوي", "اوي",
-              "جدا", "قوي", "يعني", "بس", "لسه", "تاني", "كده", "كدا", "قد", "ايه"}
+EGY_FUNCTION |= _search_forms({"دلوقتي", "دلوقتى", "كمان", "برضو", "بس", "خلاص", "أوي", "اوي"})
+EGY_FILLER = _search_forms({"ولا", "لأ", "لا", "دلوقتي", "دلوقتى", "كمان", "برضو", "خلاص", "أوي",
+                            "اوي", "جدا", "قوي", "يعني", "بس", "لسه", "تاني", "كده", "كدا",
+                            "قد", "ايه"})
 
 
 NAME_RE = re.compile(r"\b[A-Z][a-z]{2,}\s+[A-Z][a-z]{2,}")
@@ -345,6 +398,11 @@ def question_kinds(text: str) -> list[str]:
 # Refusal thresholds.  Chosen from the score spread of the dev set only:
 # every in-scope dev question has best_dense >= 0.80, the out-of-scope ones 0.78-0.84
 # but with content words the corpus has never seen.
+#
+# DENSE_FLOOR, UNKNOWN_CEIL and BM25_SOFT are what `Rag.refusal_signals` reads.
+# BM25_FLOOR and DENSE_SOFT are the two numbers the old second and third
+# conditions were cut from; they stay here as the recorded calibration and
+# nothing reads them now (see refusal_signals for why those conditions went).
 DENSE_FLOOR = 0.80
 BM25_FLOOR = 3.0
 DENSE_SOFT = 0.855
@@ -386,10 +444,23 @@ class Query:
     kinds: list[str] = field(default_factory=list)
 
 
+def is_function_word(token: str) -> bool:
+    """A word that carries the shape of the question, not its subject.
+
+    The token is compared in its search form and again without its Arabic prefix:
+    «وعايز» is «و» + «عايز», and «عايز» is a function word, so the whole token is
+    one too.  Before this the prefixed form survived the filter, was expanded
+    into a content group and counted as a word the corpus had never seen.
+    """
+    if token in STOP or token in AR_STOP or token in EGY_FUNCTION or token in EGY_FILLER:
+        return True
+    base = strip_ar_prefix(token)
+    return base != token and is_function_word(base)
+
+
 def analyze(question: str) -> Query:
     norm = search_form(question)
-    tokens = [t for t in norm.split()
-              if t not in STOP and t not in AR_STOP and t not in EGY_FILLER]
+    tokens = [t for t in norm.split() if not is_function_word(t)]
     arabic = bool(re.search(r"[\u0600-\u06FF]", question))
     lang = "ar" if arabic else "en"
     egyptian = arabic and any(w in EGYPTIAN for w in norm.split())
@@ -443,16 +514,47 @@ def analyze(question: str) -> Query:
 AR_SUFFIXES = (("ين", 3), ("ون", 3), ("ات", 4))
 
 
+# Irregular English verbs, mapped to the form the corpus uses: a question asks
+# what is "taught" and the sentence says "teach", so without this the word is a
+# stranger to the vocabulary and counts against the question.
+IRREGULAR = {
+    "taught": "teach",
+    "held": "hold", "led": "lead", "built": "build", "sent": "send",
+    "went": "go", "gone": "go", "done": "do", "wrote": "write", "written": "write",
+    "spoke": "speak", "spoken": "speak", "ran": "run", "began": "begin",
+    "begun": "begin", "found": "find", "got": "get", "gotten": "get",
+    "knew": "know", "known": "know", "saw": "see", "seen": "see",
+    "said": "say", "told": "tell", "thought": "think", "brought": "bring",
+    "bought": "buy", "chose": "choose", "chosen": "choose", "drove": "drive",
+    "driven": "drive", "ate": "eat", "eaten": "eat", "felt": "feel",
+    "kept": "keep", "lost": "lose", "met": "meet", "sold": "sell",
+    "spent": "spend", "stood": "stand", "took": "take", "taken": "take",
+    "wore": "wear", "worn": "wear", "won": "win",
+}
+
+
 def stem(token: str) -> str:
     """Crude suffix stripping so 'founded' matches 'founder' (EN) and light Arabic folding.
 
     Arabic plurals matter as much: 'متاحين' has to match 'متاح', or a sentence
     that answers the question is invisible to it.
+
+    -es is stripped only where English actually has that suffix: after ss, x, z,
+    ch or sh.  Stripping it everywhere invented a word - 'languages' became
+    'languag', which the corpus has never contained, so a plain question about
+    the course languages was half unknown words and the gate refused it.  Now
+    'languages' -> 'language' and 'courses' -> 'course', while 'matches' -> 'match'
+    and 'boxes' -> 'box' keep their stem.
     """
+    if token in IRREGULAR:
+        return IRREGULAR[token]
     for suffix, keep in AR_SUFFIXES:
         if token.endswith(suffix) and len(token) - len(suffix) >= keep:
             return token[: -len(suffix)]
-    for suffix in ("ingly", "edly", "ing", "ers", "er", "ed", "es", "s"):
+    if token.endswith("es") and len(token) - 2 >= 3 and token[:-2].endswith(
+            ("ss", "x", "z", "ch", "sh")):
+        return token[:-2]
+    for suffix in ("ingly", "edly", "ing", "ers", "er", "ed", "s"):
         if token.endswith(suffix) and len(token) - len(suffix) >= 3:
             return token[: -len(suffix)]
     return token
@@ -953,6 +1055,50 @@ class Rag:
                 got += weight
         return round(got / total, 3) if total else 0.0
 
+    def refusal_signals(self, q: Query, ranked: list[dict] | None = None) -> dict:
+        """The refusal decision and the two signals it reads.
+
+        One definition, read by the answer path in both modes and by the
+        evaluation, so a table records the decision the app makes.
+
+            refuse = nothing was retrieved at all
+                     or (at least half of the question's content words are words
+                         the corpus has never used, and the question's own words
+                         score below BM25_SOFT on their best chunk)
+
+        The first signal is the retriever's: the lexical channel matched none of
+        the question's words and the vector channel has nothing above its floor.
+        The second is the question's: most of what it asks about is not in this
+        corpus at all, and what it did match is thin.
+
+        The three conditions this replaces (weak_retrieval, no_real_match,
+        mostly_unknown) all fired on the same evidence in different mixes, and
+        the first two refused in-scope questions whose words the corpus does
+        have: n07 ("What languages are the courses taught in?") was refused at
+        dense 0.917 with two of its three words known, because a stemmer bug
+        made "languages" a stranger.  A question with one unknown word is not a
+        question about something else, so no single weak word refuses alone.
+        """
+        ranked = ranked if ranked is not None else self.retrieve(q, k=8)
+        best_dense = max((r["dense"] for r in ranked), default=0.0)
+        best_bm25 = max((r["bm25"] for r in ranked), default=0.0)
+        unknown_ratio = self._unknown_ratio(q)
+        # the question's own words, before any expansion: a synonym in the
+        # lexicon must not make an out-of-scope question look answered
+        core_bm25 = max(self.bm25.scores(q.raw_terms), default=0.0)
+        nothing_retrieved = best_bm25 <= 0.0 and best_dense < DENSE_FLOOR
+        mostly_unknown = unknown_ratio >= UNKNOWN_CEIL and core_bm25 < BM25_SOFT
+        return {
+            "refuse": bool(nothing_retrieved or mostly_unknown),
+            "nothing_retrieved": bool(nothing_retrieved),
+            "mostly_unknown": bool(mostly_unknown),
+            "unknown_ratio": unknown_ratio,
+            "core_bm25": round(core_bm25, 2),
+            "best_dense": round(best_dense, 3),
+            "best_bm25": round(best_bm25, 2),
+            "ranked": ranked,
+        }
+
     def _unknown_ratio(self, q: Query) -> float:
         """Share of the question's *content* words that the corpus has never seen."""
         content = [t for t in q.raw_terms if t not in EGY_FUNCTION]
@@ -1329,10 +1475,11 @@ class Rag:
         """
         if mode != "extractive" and llm.available():
             q = analyze(question)
-            q.unknown_ratio = self._unknown_ratio(q)
             ranked = self.retrieve(q, k=8)
-            scored = self.score_sentences(q)
-            if ranked:
+            signals = self.refusal_signals(q, ranked)
+            q.unknown_ratio = signals["unknown_ratio"]
+            if ranked and not signals["refuse"]:
+                scored = self.score_sentences(q)
                 return self._answer_llm(question, q, ranked, scored)
         return self._answer_extractive(question, k=k, answer_span=answer_span)
 
@@ -1341,34 +1488,23 @@ class Rag:
                            scored: list[dict] | None = None,
                            answer_span: str = "sentence") -> dict:
         q = q or analyze(question)
-        q.unknown_ratio = self._unknown_ratio(q)
         ranked = ranked if ranked is not None else self.retrieve(q, k=8)
+        # the refusal decision lives in one place (refusal_signals), so the eval
+        # and the app cannot drift apart
+        signals = self.refusal_signals(q, ranked)
+        q.unknown_ratio = signals["unknown_ratio"]
+        best_dense = signals["best_dense"]
+        best_bm25 = signals["best_bm25"]
         scored = scored if scored is not None else self.score_sentences(q)
-        best_dense = max((r["dense"] for r in ranked), default=0.0)
-        best_bm25 = max((r["bm25"] for r in ranked), default=0.0)
         if not scored:
             return self._idk(q, ranked)
         best = scored[0]
-        # Refusal is decided by retrieval: how well the best passage actually
-        # matches, plus whether the question's content words exist in the corpus
-        # at all.  Question shape (colloquial or not) plays no part.
-        # Retrieval decides first: if nothing matched at all, the question is
-        # outside the data.  The unknown-word ratio only confirms a weak match;
-        # it never refuses a question the retriever scored well.
-        weak_retrieval = best_dense < DENSE_FLOOR and best_bm25 < BM25_FLOOR
-        no_real_match = (q.unknown_ratio >= UNKNOWN_CEIL and best_dense < DENSE_SOFT
-                         and best_bm25 < BM25_SOFT)
-
-        # most of what was asked about is not in the corpus at all, and the
-        # words it did match are thin: that is a question about something else
-        core_bm25 = max(self.bm25.scores(q.raw_terms), default=0.0)
-        mostly_unknown = q.unknown_ratio >= 0.5 and core_bm25 < BM25_SOFT
         # calibrated abstention: how much of what was asked is in the chunk we
         # picked, measured against the highest IDF the corpus has. The operating
         # point comes from five trap questions written for it (eval/traps5.jsonl)
         # plus dev, never from the holdout.
         conf = self.confidence(q, best["chunk"])  # reported, not used to refuse
-        if weak_retrieval or no_real_match or mostly_unknown:
+        if signals["refuse"]:
             return self._idk(q, ranked, scored)
         pairs: list[tuple[str, int]] = []
         if answer_span == "section" and best.get("idx") is not None:

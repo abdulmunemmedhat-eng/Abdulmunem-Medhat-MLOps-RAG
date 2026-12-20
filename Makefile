@@ -6,16 +6,19 @@
 #   make vectors     # rebuild chunks + the committed vectors + meta.json
 #   make stats       # rewrite the README numbers from the files
 #   make eval        # the extractive 30-question table, no bar
+#   make eval8       # the 8 written blind -> reports/eval_final8.csv (quoted to the judge)
+#   make gate        # both sides of the refusal gate, question by question
 
 PYTHON ?= python3
 BAR ?= 21
 
-.PHONY: verify test vectors stats eval variants doc2query
+.PHONY: verify test vectors stats eval eval8 gate variants doc2query
 
 verify:
 	$(PYTHON) -m pytest -q
 	$(PYTHON) scripts/readme_stats.py --check
 	$(PYTHON) eval/run_static.py --out reports/eval30_static_after.csv --fail-under $(BAR) --quiet
+	$(PYTHON) eval/run_gate.py --quiet
 
 test:
 	$(PYTHON) -m pytest -q
@@ -29,6 +32,16 @@ stats:
 
 eval:
 	$(PYTHON) eval/run_static.py --out reports/eval30_static_after.csv
+
+# the 8 written blind: run once on the final setting, and its number is the one
+# that gets quoted (see the STATS block); nothing is tuned against it
+eval8:
+	$(PYTHON) eval/run_static.py --questions eval/questions_final.jsonl \
+		--out reports/eval_final8.csv
+
+# both sides of the refusal gate: in-scope answered, out-of-scope refused
+gate:
+	$(PYTHON) eval/run_gate.py
 
 # the experiment harness: every variant on both question sets, with the mean
 # answer length next to the score (eval/run_variants.py has the definitions)
