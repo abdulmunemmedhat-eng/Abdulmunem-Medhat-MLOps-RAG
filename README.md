@@ -430,6 +430,20 @@ filter in `src/junkfilter.py` drops headings, navigation lines and cut-off fragm
 moved the extractive path from 19 to 21; what is left is ranking, which is a separate
 change. The bar stays at 22 so the gate cannot quietly pass a regression.
 
+## The sentence weight experiment (discarded)
+
+`scripts/train_sentence_weight.py` fits a small logistic model on five features - sentence
+BM25, embedding similarity, carries a digit, carries a proper name, is a table row - over the
+821 generated questions, split by page so no page is in both halves. On the held-out half it
+puts the right sentence first more often than the hand-tuned score (152/335 against 135/335,
++17). Applied to the hand-written sets it is worse: 15/30 against 21/30 and 5/10 against
+7/10, dropping 9 of the 21 questions that pass on the 30. The acceptance rule committed
+before the run (`reports/acceptance_rule.md`) forbids dropping a passing question, so the
+weight is discarded, no setting is activated and the deployed path is unchanged. The
+per-type table, the 30/10 rows and the diagnosis of the three holdout failures are in
+`reports/eval_weight.md`; the fitted file is kept as
+`reports/sentence_weights_discarded.json` for the record only.
+
 ## Cleaning, in one paragraph
 
 `scripts/clean_kb.py` compares three extractors (pdftotext, PyMuPDF, pdfplumber), keeps the text

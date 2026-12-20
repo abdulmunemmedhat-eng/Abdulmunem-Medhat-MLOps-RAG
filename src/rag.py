@@ -210,6 +210,46 @@ EGY_FILLER = {"ولا", "لأ", "لا", "دلوقتي", "دلوقتى", "كما�
 NAME_RE = re.compile(r"\b[A-Z][a-z]{2,}\s+[A-Z][a-z]{2,}")
 
 
+# A capitalised word that is not the sentence's first word, or an honorific with a
+# name after it: the two shapes a proper name takes in this corpus (English and
+# the "Eng. Sameh Amin" / "م. آية ناصر سلامة" form).  Arabic names carry no case,
+# so outside the honorific form they are not detected, and the feature stays 0.
+PROPER_RE = re.compile(r"(?:\b(?:Eng|Dr|Mr|Ms|Prof)\.?\s+[A-Z\u0600-\u06FF]|[مأد]\.\s*[\u0600-\u06FF])")
+DIGIT_RE = re.compile(r"[0-9\u0660-\u0669]")
+WEIGHT_FEATURES = ("bm25", "sim", "num", "name", "row")
+
+
+def sentence_features(text: str, bm25: float, sim: float) -> dict[str, float]:
+    """The five features a candidate sentence is ordered by, and nothing else.
+
+    bm25  the sentence-level BM25 score for the question's terms
+    sim   cosine similarity of the sentence vector and the query vector
+    num   1 when the line carries a digit (a price, a count, a date)
+    name  1 when the line carries a proper name (see PROPER_RE, has_person)
+    row   1 when the line is a table row (two or more pipes)
+
+    Sentence length is deliberately not one of them.
+    """
+    first, _, rest = text.partition(" ")
+    capitalised = bool(re.search(r"\b[A-Z][a-z]{2,}", rest))
+    return {
+        "bm25": float(bm25),
+        "sim": float(sim),
+        "num": 1.0 if DIGIT_RE.search(text) else 0.0,
+        "name": 1.0 if (PROPER_RE.search(text) or has_person(text) or capitalised) else 0.0,
+        "row": 1.0 if text.count("|") >= 2 else 0.0,
+    }
+
+
+def weighted_score(feats: dict[str, float], weight: dict) -> float:
+    """A linear score over the five standardised features."""
+    total = float(weight.get("intercept", 0.0))
+    for name, mean, std, coef in zip(WEIGHT_FEATURES, weight["mean"], weight["std"],
+                                     weight["coef"]):
+        total += float(coef) * (feats[name] - float(mean)) / (float(std) or 1.0)
+    return total
+
+
 def has_person(text: str) -> bool:
     """A person is a role word, or a capitalised full name that is not simply the
     first two words of the sentence ("The MLOps Practitioner Course" is not a name)."""
@@ -433,7 +473,7 @@ class BM25:
 class Rag:
     def __init__(self, use_dense: bool = True, use_static_vectors: bool = False,
                  rank_context: bool = False, doc2query: bool = False,
-                 junk_filter: bool = True):
+                 junk_filter: bool = True, sentence_weight: dict | None = None):
         self.chunks = [json.loads(l) for l in CHUNKS.read_text().splitlines() if l.strip()]
         # BM25F field weights: title x2, bilingual label x1, body x1. The title is
         # the document's own heading; the label carries the same heading in the
@@ -474,6 +514,12 @@ class Rag:
         # filter off to measure the path as it was before the filter existed.
         # The app always runs with it on.
         self.junk_filter = junk_filter
+        # An experimental setting: when a weight file is given, the candidate
+        # sentence is ordered by the five weighted features in
+        # `sentence_features` instead of the hand-tuned score.  Nothing else
+        # changes: the junk filter, the refusal decision and the answer text are
+        # the deployed ones.  See scripts/train_sentence_weight.py.
+        self.sentence_weight = sentence_weight
         self.q2q_rows: list[dict] = []
         self.q2q_vecs = None
         self.q2q_term_idx: dict[str, list[int]] = {}
@@ -905,6 +951,9 @@ class Rag:
             sims = self._q2q_sims(q)
 
         groups = q.groups or [[t] for t in q.terms]
+        # only the weighted setting needs the sentence-level BM25 of every
+        # candidate; the deployed score reads coverage instead
+        bm_sent = self.sent_bm25.scores(q.terms) if self.sentence_weight else None
         idf = self.bm25.idf
         gw = [idf.get(g[0], 1.0) for g in groups]
         total_w = sum(gw) or 1.0
@@ -1029,9 +1078,15 @@ class Rag:
             if STALE_RE.search(text_out):
                 score -= 0.18
             score -= 0.30 * max(0, len(text_out) - 160) / 160
-            out.append({"score": score, "text": text_out, "dense": float(sims[i]),
-                        "cov": round(cov, 3), "chunk": chunk, "moved": moved,
-                        "sec_cov": round(sec_cov, 3), "idx": win_idx})
+            row = {"score": score, "text": text_out, "dense": float(sims[i]),
+                   "cov": round(cov, 3), "chunk": chunk, "moved": moved,
+                   "sec_cov": round(sec_cov, 3), "idx": win_idx}
+            if bm_sent is not None:
+                row["feats"] = sentence_features(text_out, bm_sent[i], float(sims[i]))
+            out.append(row)
+        if self.sentence_weight is not None:
+            for row in out:
+                row["score"] = weighted_score(row.pop("feats"), self.sentence_weight)
         out.sort(key=lambda r: -r["score"])
         return out
 
