@@ -216,6 +216,117 @@ The bot-answer column is the saved run that the numbers come from, taken before 
 | Recall@1 (answerable) | 5/7 | not measured on the LLM branch |
 | Recall@5 (answerable) | 7/7 | not measured on the LLM branch |
 
+## Evaluation after the review fixes (branch `eval-fixes`)
+
+The five points of the external review were checked against the code, the cleaned data and
+the live demo before anything was changed; the fixes are on `eval-fixes` only (never `main`).
+
+| review point | verdict | what the check found |
+|---|---|---|
+| the index holds 48 chunks for 19 pages, so whole sections became one piece | **true** | `data/index/meta.json` said 48; the chunker only cut a section above 1400 characters, so the whole FAQ (21 Q/A pairs), the courses catalogue and the academy page were one vector each |
+| an out-of-scope question returns two replies on top of each other and an empty sources block | **true, reproduced after the chunking change** | the model wrote an answer and then the out-of-scope marker with a second refusal under it; `state` was read from the text before the retry, so a refusal could also be labelled "from the file" with a sources panel under it |
+| section labels are wrong: the notes page is called PAPER CLUB, the leads rows are Founder and directors | **true** | `PAPER CLUB:` opened a note line and was read as a heading, so every later note (academy, capstone deadline, workshop) was filed under it; the six leads sat under a bare `Founder and directors` with no section number |
+| some answers come back in 1.4 s because they are served from the cache | **true** | `app.py` passes `use_cache=not history`, so a standalone question that was asked before is answered from `data/cache/answers` with no provider call; the live demo labels those answers `· cached` |
+| short Egyptian yes/no questions fail ("فيه شهادة للكورس المجاني؟", "فيه كورسات مجانية؟", "What does the LLMOps course cover") | **true** | all three returned a refusal ("معرفش") although the file answers them; the certificate answer was in a 1597-character FAQ chunk that could not win a retrieval, and the LLMOps content is on page 10 in Arabic |
+
+Fixes on this branch:
+
+1. **Chunking** (`src/chunk.py`): every section is cut into its own logical units (Q/A pair,
+   note line, table row group, paragraph) and packed to ~600 characters, hard cap 900,
+   tables at 900 with the header repeated. The chunk shape is unchanged
+   (`section`, `page`, `pages`, `kind`, `text`, `context`, `section_label`, `text_index`,
+   `text_norm`), so citations still read `[section — page N]`. 48 chunks -> **61 chunks**,
+   average 405 characters, longest 969.
+2. **Out of scope** (`src/rag_llm.py`): when the model writes an answer and then the
+   out-of-scope marker, the answer is kept and the second refusal dropped; when the answer
+   really is a refusal, one canonical refusal is returned in the question's language with a
+   single citation to a page where the file lists the channels. `refused`/`state` are read
+   from the final text (after any retry), and a citation repeated back to back is collapsed.
+3. **Section titles** (`src/clean.py`): a heading candidate that opens a content line
+   (`PAPER CLUB: #1 KRAG ...`) is no longer a heading, and an unnumbered sub-heading keeps
+   the numbered section it sits in, so page 7 stays `4. Notes - content sync` and page 5
+   reads `3. Team & leadership (فريق العمل) ... — Founder and directors`.
+4. **Query expansion** (`src/rag_llm.py`): `مجاني/مجانية/مجانا/ببلاش -> free`,
+   `بيغطي -> covers`, `محتوى -> content`, `بيدرّس -> instructor`, for short Egyptian
+   questions that carry almost no index terms of their own.
+5. **Index rebuilt** for both providers (61 chunks, new `corpus_hash`), so every answer
+   cached against the 48-chunk corpus is unreachable: the cache key includes the corpus hash.
+
+### The five questions from the review, before and after
+
+| question | before (live demo / pre-fix code) | after (this branch) |
+|---|---|---|
+| فيه شهادة للكورس المجاني؟ | refused: "معرفش، السؤال ده خارج نطاق البيانات المتوفرة" (served `· cached`) | answered: Certificate of Attendance, watch every required video and score 80% on each quiz — pages 16 and 10 |
+| فيه كورسات مجانية؟ | refused: same out-of-scope wording | answered: The MLOps Practitioner Course is free and self-paced, AI Architecture Design is a free live course — pages 10 and 9 |
+| What does the LLMOps course cover | "the provided passages do not list the specific topics", then a second refusal under it | answered: hosted vs self-hosted models, evaluation sets, tracing, monitoring, alerting, cost estimation — page 10 |
+| بكام الآيفون 16 في مصر؟ (out of scope) | one refusal, but labelled "من الملف" with a sources panel | one clean refusal, one citation to a page that lists the channels (page 13) |
+| What is the best pizza place in Cairo? (out of scope) | — | one clean refusal, cited to page 18 |
+
+### Full set, 30 questions (4 out of scope), same pass definition as above
+
+| set | before (48 chunks, `main`) | after (61 chunks, `eval-fixes`) |
+|---|---|---|
+| questions30, strict | 25/30 | **25/30** |
+| questions30, the 4 out-of-scope rows | 4/4 | **4/4** |
+| questions30, the 3 review questions above | 0/3 | **3/3** |
+
+The count is unchanged at 25/30 and the mix moved: `t03` (refund window) and `t06`
+(video count) now pass, `u05` (how long recordings stay on YouTube) now fails. The five
+failing rows are kept in the table below, failing, with the reason:
+
+- `t07` right fact ("certificates are issued in English only") but the answer writes
+  "باللغة الإنجليزية فقط", which the strict keyword matcher does not read as the English
+  keyword (a grader limit, not a wrong answer).
+- `t08` states the instructor with a second, unrelated detail in the same answer.
+- `t10` right figures (6-9 months, 10-15 hours/week) written "من 6 لـ 9", which the strict
+  matcher does not normalise.
+- `u05` answers with the private Google Drive folder instead of the 48-hour YouTube rule.
+- `u11` right answer, phrased differently from the expected string.
+
+### Table: 30 questions with the expected fact, the expected section and page, the real answer, and the verdict
+
+Run: `python3 eval/run_llm.py eval/questions30.jsonl reports/eval_llm_30_evalfixes.md`
+(SovereignEG `Qwen3.8-27B-FP8`, 61-chunk index, 4 workers, 20 Dec 2026; the run fell back to
+Gemini on some rows because the Student plan allows 20 requests per minute).
+
+| # | lang | question | expected fact | expected section and page | bot answer (this run) | verdict |
+|---|---|---|---|---|---|---|
+| 1 | ar-eg | المجتمع فيه كام مهندس على الواتساب؟ | 4000+ engineers on WhatsApp | About the community / عن المجتمع (p2); Statistics - community size ( الأرقام) (p3) | المجتمع فيه أكتر من 4000 مهندس على الواتساب [2. Statistics - community size ( الأرقام) — page 3][1. About the community / عن المجتمع — page 2]. | PASS |
+| 2 | ar-eg | الكتاب اللي بيقروه مين كاتبه؟ | Designing Machine Learning Systems by Chip Huyen | Notes - content sync (p7); Book Club & Paper Club / نادي الكتاب ونادي الأوراق البحثية — Book Club (p15) | الكتاب اللي بيقروه هو "Designing Machine Learning Systems" وكاتبه Chip Huyen. [10. Book Club & Paper Club / نادي الكتاب ونادي الأوراق البحثية — Book Club — page 15] | PASS |
+| 3 | ar-eg | الفلوس بترجع على نفس وسيلة الدفع في كام يوم؟ | within 14 days of the request | Policies - Refunds (سياسة الاسترداد) (p17) | الفلوس بترجع على نفس وسيلة الدفع الأصلية (بطاقة، InstaPay، أو محفظة موبايل) خلال 14 يوم من الطلب. [12. Policies - Refunds (سياسة الاسترداد) — page 17] | PASS |
+| 4 | ar-eg | كورس الـLLMOps بكام؟ | 5000 EGP | Courses (catalog, December 2026) (p9); Courses (p10) | سعر كورس الـLLMOps هو 5000 جنيه مصري [6. Courses (catalog, December 2026) — page 9]. / / [6. Courses (catalog, December 2026) — page 9] | PASS |
+| 5 | ar-eg | تسجيلات الكورسات المدفوعة بتتخزن فين؟ | private Google Drive folder | MLOps MENA Academy - academy.mlopsmena.com (p8) | تسجيلات الكورسات المدفوعة بتتخزن في مجلد خاص على Google Drive. [5. MLOps MENA Academy - academy.mlopsmena.com — page 8] | PASS |
+| 6 | ar-eg | كورس MLOps Practitioner فيه كام فيديو؟ | 12 video lessons | Courses (catalog, December 2026) (p9); Courses (p10) | كورس The MLOps Practitioner Course فيه 12 درس فيديو. [6. Courses (catalog, December 2026) — page 9] | PASS |
+| 7 | ar-eg | الشهادة بتطلع بأي لغة؟ | certificates are issued in English only | MLOps MENA Academy - academy.mlopsmena.com (p8) | الشهادة بتتصدر باللغة الإنجليزية فقط. / [5. MLOps MENA Academy - academy.mlopsmena.com — page 8] | FAIL |
+| 8 | ar-eg | مين اللي بيدرّس كورس MLOps Practitioner؟ | Aya Nasser Salama | Courses (catalog, December 2026) (p9); Courses (p10) | المدربة المسؤولة عن كورس MLOps Practitioner هي أيا ناصر سلامة [6. Courses (catalog, December 2026) — page 9]. كما تم ذكر اسم المدربة أيا ناصر في سياق وصف الكورس المجاني ذاتي التوجيه [6. Courses — page 10]. | FAIL |
+| 9 | ar-eg | فيه كام تول جايد في الموقع؟ | 89 tool guides | Statistics - community size ( الأرقام) (p3); Roadmaps / خرائط التعلم (p12) | عدد التول جايدز في الموقع هو 89، كما هو مذكور في قسم "Start Here" [2. Statistics - community size ( الأرقام) — page 3]. / / [2. Statistics - community size ( الأرقام) — page 3] | PASS |
+| 10 | ar-eg | رودماب Basic MLOps Engineer بياخد قد ايه؟ | 6-9 months, 10-15 hours/week | Roadmaps / خرائط التعلم (p11); Roadmaps / خرائط التعلم (p12) | رودماب Basic MLOps Engineer بياخد من 6 لـ 9 شهور، بمعدل 10 لـ 15 ساعة في الأسبوع. [7. Roadmaps / خرائط التعلم — page 11] | FAIL |
+| 11 | ar-eg | لو أنا شغال DevOps وعايز أدخل MLOps أبدأ منين؟ | DevOps to MLOps Transition roadmap | Roadmaps / خرائط التعلم (p12); FAQ / الأسئلة الشائعة (p16) | أنت تبدأ بـ roadmap اسمه "DevOps to MLOps Transition" لأنك شغال في مجال DevOps. [7. Roadmaps / خرائط التعلم — page 12][11. FAQ / الأسئلة الشائعة — page 16] / / [7. Roadmaps / خرائط التعلم — page 12][11. FAQ / الأسئلة الشائعة — page 16] | PASS |
+| 12 | ar-eg | الكونسلتيشن متاح دلوقتي ولا لأ؟ | no experts available for booking right now | Policies - Refunds (سياسة الاسترداد) (p17) | لا، الكونسلتيشن مش متاح دلوقتي للحجز لأن مفيش خبراء متاحين حالياً. [12. Policies - Refunds — Consultations — page 17] / / لو عايز تسأل أكتر أو تتواصل مع المجتمع، تقدر تستخدم قنوات التواصل زي واتساب أو تيليجرام أو ديسكورد. [1. About the community / عن المجتمع — Founding — page 2] | PASS |
+| 13 | ar-eg | المجتمع بيقدم للشركات خدمات ايه؟ | talent outsourcing, training, project delivery, consultation | Services for companies (الخدمات للشركات) (p18) | المجتمع بيقدم للشركات خدمات تشمل الاستعانة بمواهب (Talent outsourcing) لمهندسي AI وMLOps وDevOps، والتدريب (Training) على مسارات MLOps وGenAI، وتسليم مشاريع البرمجيات (Software project delivery)، والاستشارات (MLOps consultation) مثل مراجعات النضج والبنية التحتية [13. Services for companies (الخدمات  | PASS |
+| 14 | ar-eg | بكام الآيفون 16 في مصر؟ | out of scope | - | معرفش، السؤال ده خارج نطاق بيانات MLOps MENA. تقدر تسأل المجتمع على واتساب أو تيليجرام أو ديسكورد، أو تبعت إيميل على hello@mlopsmena.com [8. Live sessions — page 13] | PASS |
+| 15 | ar-eg | مين أحسن دكتور أسنان في القاهرة؟ | out of scope | - | معرفش، السؤال ده خارج نطاق بيانات MLOps MENA. تقدر تسأل المجتمع على واتساب أو تيليجرام أو ديسكورد، أو تبعت إيميل على hello@mlopsmena.com [14. Upcoming — page 18] | PASS |
+| 16 | en | What is the tagline of the MLOps MENA Academy? | Learn to ship ML and AI systems that hold up in production | MLOps MENA Academy - academy.mlopsmena.com (p8) | The tagline of the MLOps MENA Academy is "Learn to ship ML and AI systems that hold up in production." [5. MLOps MENA Academy - academy.mlopsmena.com — page 8] | PASS |
+| 17 | en | How many tools do the student guides cover? | 89 tools | Statistics - community size ( الأرقام) (p3); Roadmaps / خرائط التعلم (p12) | The student guides cover 89 tools. [7. Roadmaps / خرائط التعلم — Student guides — page 12][2. Statistics - community size ( الأرقام) — page 3] | PASS |
+| 18 | en | How many videos are in the MLOps Practitioner course? | 12 video lessons | Courses (catalog, December 2026) (p9); Courses (p10) | The MLOps Practitioner Course includes 12 video lessons [6. Courses (catalog, December 2026) — page 9]. | PASS |
+| 19 | en | What score do I need on each session quiz to get the certificate? | 80% or higher | Courses (catalog, December 2026) (p9); Courses (p10); FAQ / الأسئلة الشائعة (p16) | To get the certificate for the MLOps Practitioner course, you need to score at least 80% (or 80% or higher) on every session's quiz [11. FAQ / الأسئلة الشائعة — page 16][5. Kubernetes deployment strategies (2 short videos): recreate, rolling update, blue-green, canary, A/B — page 9][6. Courses — pag | PASS |
+| 20 | en | How long do paid course recordings stay on YouTube? | only the first session stays, the rest are removed 48 hours after they air | Live sessions (p13); FAQ / الأسئلة الشائعة (p16) | Paid course recordings are not on YouTube; instead, they are stored in a private Google Drive folder [5. MLOps MENA Academy - academy.mlopsmena.com — page 8]. / / [5. MLOps MENA Academy - academy.mlopsmena.com — page 8] | FAIL |
+| 21 | en | How do I pay for a paid course after I am accepted? | InstaPay or Vodafone Cash | MLOps MENA Academy - academy.mlopsmena.com (p8); Courses (catalog, December 2026) (p9) | You can pay for paid courses using InstaPay or Vodafone Cash after acceptance [6. Courses (catalog, December 2026) — page 9]. / / [6. Courses (catalog, December 2026) — page 9] | PASS |
+| 22 | en | Who are the partners of MLOps MENA? | Zomra, DevisionX and DataCamp | About the community / عن المجتمع (p2) | Courses are delivered with partner Zomra [1. About the community / عن المجتمع — page 2]. | PASS |
+| 23 | en | How many free resources are in the roadmaps? | 322 | Statistics - community size ( الأرقام) (p3); Roadmaps / خرائط التعلم (p11); Roadmaps / خرائط التعلم (p12); Appendix B - Website "What's new" (mlopsmena.com), newest first (p19) | There are 322 free resources in total across the roadmaps [7. Roadmaps / خرائط التعلم — page 11][7. Roadmaps / خرائط التعلم — page 12]. | PASS |
+| 24 | en | Which free live course does Sameh Amin teach? | AI Architecture Design, 6 live sessions | Courses (p10) | Eng. Sameh Amin teaches the free live course "AI Architecture Design", which consists of 6 live sessions [6. Courses — page 10]. | PASS |
+| 25 | en | Where can I verify a certificate? | academy.mlopsmena.com/en/verify-certificate | MLOps MENA Academy - academy.mlopsmena.com (p8); FAQ / الأسئلة الشائعة (p16) | You can verify a certificate at academy.mlopsmena.com/en/verify-certificate (with the old link being mlopsmena.com/tools/verify-certificate/). Certificates are issued as PDF files with a public verification page [5. MLOps MENA Academy - academy.mlopsmena.com — page 8]. | PASS |
+| 26 | en | Do I need an ML background to join the community? | Not for the community or the roadmaps | FAQ / الأسئلة الشائعة (p16) | No, you do not need an ML background for the community or the roadmaps, as the Basic MLOps Engineer Roadmap starts from programming fundamentals [11. FAQ / الأسئلة الشائعة — page 16]. [11. FAQ / الأسئلة الشائعة — page 16] | FAIL |
+| 27 | en | How early must I cancel a consultation to get a full refund? | at least 24 hours before the call | Policies - Refunds (سياسة الاسترداد) (p17) | You must cancel at least 24 hours before the call for a full refund [12. Policies - Refunds (سياسة الاسترداد) — page 17][12. Policies - Refunds — page 17]. | PASS |
+| 28 | en | Which roadmap should I follow if I already work in MLOps? | the Seniors roadmap | Roadmaps / خرائط التعلم (p12); FAQ / الأسئلة الشائعة (p16) | If you are already in MLOps, you should follow the MLOps Roadmap for Seniors [11. FAQ / الأسئلة الشائعة — page 16][7. Roadmaps / خرائط التعلم — page 12]. | PASS |
+| 29 | en | Who won the Champions League final? | out of scope | - | I don't know: that is outside the MLOps MENA knowledge base. You can ask the community on WhatsApp, Telegram or Discord, or email hello@mlopsmena.com [14. Upcoming — page 18] | PASS |
+| 30 | en | What is the best pizza place in Cairo? | out of scope | - | I don't know: that is outside the MLOps MENA knowledge base. You can ask the community on WhatsApp, Telegram or Discord, or email hello@mlopsmena.com [14. Upcoming — page 18] | PASS |
+
+Known follow-up: `data/index/chunks.npy` and `sentences.npy` (the vectors the extractive
+fallback uses) are still the 48-chunk e5-small build. `Rag._load_static_vectors` sees the
+hash mismatch and answers with BM25 alone instead of failing; regenerate them with
+`python3 tools_build_vectors.py` before merging if the no-LLM path matters.
+
 ## Cleaning, in one paragraph
 
 `scripts/clean_kb.py` compares three extractors (pdftotext, PyMuPDF, pdfplumber), keeps the text

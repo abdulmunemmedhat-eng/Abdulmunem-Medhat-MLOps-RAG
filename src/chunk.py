@@ -70,31 +70,72 @@ def section_label(section: str) -> str:
     return f"Section: {section}" if section else "Section: document"
 
 
-MAX_CHARS = 1400        # ~250 tokens: one section paragraph, not a single sentence
-MIN_CHARS = 220
-MAX_TABLE_CHARS = 1800  # a table stays whole until this, then the header repeats
+MAX_CHARS = 900         # the most one chunk may carry: a section piece, not a section
+TARGET_CHARS = 600      # where a piece is closed when the next unit would overflow it
+MIN_CHARS = 200         # a piece smaller than this is glued to the one before it
+MAX_TABLE_CHARS = 900   # a table stays whole until this, then the header repeats
 SENT_SPLIT = re.compile(r"(?<=[.!?؟])\s+|\n+")
+# A Q/A pair is one logical unit: the FAQ is 21 questions in one record, and read
+# as a single chunk none of them could win a retrieval on its own.
+QA_SPLIT = re.compile(r"\n(?=(?:Q|س)\s*[:.])")
 
 
 def split_sentences(text: str) -> list[str]:
     return [p.strip() for p in SENT_SPLIT.split(text) if p and len(p.strip()) > 1]
 
 
-def chunk_text(text: str) -> list[str]:
-    if len(text) <= MAX_CHARS:
-        return [text]
-    chunks, cur = [], ""
-    for sent in split_sentences(text):
-        if cur and len(cur) + len(sent) + 1 > MAX_CHARS:
-            chunks.append(cur.strip())
+def logical_units(text: str) -> list[str]:
+    """The document's own pieces: a Q/A pair, a bullet, a note line, a paragraph.
+
+    A chunk is built from whole units, never from the middle of one, so the section
+    a piece belongs to keeps its meaning when it is retrieved alone.
+    """
+    units: list[str] = []
+    for block in QA_SPLIT.split(text):
+        for line in block.split("\n"):
+            line = line.strip()
+            if line:
+                units.append(line)
+    return units
+
+
+def _split_long(unit: str) -> list[str]:
+    """One unit longer than a chunk: pack its sentences, keep them in order."""
+    if len(unit) <= MAX_CHARS:
+        return [unit]
+    out, cur = [], ""
+    for sent in split_sentences(unit):
+        if cur and len(cur) + len(sent) + 1 > TARGET_CHARS:
+            out.append(cur)
             cur = sent
         else:
             cur = f"{cur} {sent}".strip()
     if cur:
-        chunks.append(cur.strip())
-    if len(chunks) > 1 and len(chunks[-1]) < MIN_CHARS // 2:
-        chunks[-2] = chunks[-2] + " " + chunks.pop()
-    return chunks
+        out.append(cur)
+    return out
+
+
+def chunk_text(text: str) -> list[str]:
+    """Split one section's text into pieces of at most MAX_CHARS, unit by unit.
+
+    The old rule only cut a section above 1400 characters, so a whole section (the
+    FAQ, the courses catalogue, the academy page) became one vector: a question about
+    one line in it competed with every other line in the same embedding.
+    """
+    pieces, cur = [], ""
+    for unit in logical_units(text):
+        for part in _split_long(unit):
+            if cur and len(cur) + len(part) + 1 > TARGET_CHARS:
+                pieces.append(cur)
+                cur = part
+            else:
+                cur = f"{cur}\n{part}" if cur else part
+    if cur:
+        pieces.append(cur)
+    if len(pieces) > 1 and len(pieces[-1]) < MIN_CHARS // 2:
+        last = pieces.pop()          # a stub piece is glued to the one before it
+        pieces[-1] = pieces[-1] + "\n" + last
+    return pieces
 
 
 def _make(chunks: list[dict], section: str, page: int, pages: list[int], kind: str, piece: str) -> None:
@@ -138,7 +179,7 @@ def build() -> dict:
         nonlocal buf
         if not buf:
             return
-        text = " ".join(b["text"] for b in buf).strip()
+        text = "\n".join(b["text"] for b in buf).strip()
         if len(text) >= 40 and text.lower() != section.strip().lower():
             for piece in chunk_text(text):
                 _make(chunks, section, buf_page, [buf_page], "text", piece)
