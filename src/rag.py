@@ -431,7 +431,8 @@ class BM25:
 
 
 class Rag:
-    def __init__(self, use_dense: bool = True, use_static_vectors: bool = False):
+    def __init__(self, use_dense: bool = True, use_static_vectors: bool = False,
+                 rank_context: bool = False, doc2query: bool = False):
         self.chunks = [json.loads(l) for l in CHUNKS.read_text().splitlines() if l.strip()]
         # BM25F field weights: title x2, bilingual label x1, body x1. The title is
         # the document's own heading; the label carries the same heading in the
@@ -459,7 +460,18 @@ class Rag:
         for idx, sent in enumerate(self.sents):
             self.chunk_sents.setdefault(sent["chunk_idx"], []).append(idx)
         self.vocab = {t for doc in self.docs for t in doc}
-        self.sent_bm25 = BM25([tokenize(s["text"]) for s in self.sents])
+        # Experiment (eval only): a sentence is ranked together with the context
+        # the document gives it - the chunk title, the section label and, for a
+        # table row, its column headers.  Display text never changes; only the
+        # text the ranker reads does.  Off by default.
+        self.rank_context = rank_context
+        self.rank_text = [self._context_prefix(s) + s["text"] if rank_context else s["text"]
+                          for s in self.sents]
+        self.sent_bm25 = BM25([tokenize(t) for t in self.rank_text])
+        self.doc2query = doc2query
+        self.q2q_rows: list[dict] = []
+        self.q2q_vecs = None
+        self.q2q_term_idx: dict[str, list[int]] = {}
         self.model = None
         self.vecs = None
         self.sent_vecs = None
@@ -479,6 +491,35 @@ class Rag:
                 print(f"[warn] dense retrieval disabled: {exc}")
         elif use_static_vectors:
             self._load_static_vectors()
+        if doc2query:
+            self._load_doc2query()
+
+    def _context_prefix(self, sent: dict) -> str:
+        """The context a sentence carries in the document, as text to rank with.
+
+        The chunk's own heading and its bilingual section label always count.
+        A table row also carries its column headers: the row is a list of values
+        with no words of its own, so "Price: 5000 EGP" is the only way a question
+        about a price can see it.
+        """
+        chunk = sent["chunk"]
+        text = sent["text"]
+        is_row = text.count("|") >= 2
+        if self.rank_context == "table" and not is_row:
+            return ""   # diagnostic: only the table rows get their headers
+        head = f"{chunk['section']} · {chunk.get('section_label', '')} · "
+        if is_row:
+            header = _table_header(chunk.get("text", ""))
+            cells = [c.strip() for c in text.strip().strip("|").split("|")]
+            if header and len(header) == len(cells):
+                pairs = [f"{h}: {v}" for h, v in zip(header, cells) if v]
+                if pairs:
+                    return head + " · ".join(pairs) + " · "
+            if header:
+                # the row does not line up with the header (merged cells, a
+                # missing value): still give the ranker the column names
+                return head + "columns: " + " | ".join(h for h in header if h) + " · "
+        return head
 
     def _build_char_index(self) -> None:
         """TF-IDF over character 3-5 grams, the channel that catches Arabic
@@ -527,7 +568,7 @@ class Rag:
 
         base = INDEX.parent / "data" / "index"
         chunk_file = base / "chunks.npy"
-        sent_file = base / "sentences.npy"
+        sent_file = base / ("sentences_ctx.npy" if self.rank_context else "sentences.npy")
         if not chunk_file.exists() or not sent_file.exists():
             raise FileNotFoundError(
                 "precomputed vectors missing under data/index; run python3 tools_build_vectors.py")
@@ -547,8 +588,25 @@ class Rag:
                     "precomputed vectors are from a different corpus "
                     f"(meta sha256 {meta.get('chunks_jsonl_sha256_16')}, corpus {want[:16]}); "
                     "run python3 tools_build_vectors.py")
+        if self.rank_context:
+            ctx_meta = base / "meta_ctx.json"
+            if ctx_meta.exists():
+                want = hashlib.sha256(CHUNKS.read_bytes()).hexdigest()
+                have = json.loads(ctx_meta.read_text()).get("chunks_jsonl_sha256", "")
+                if have and have != want:
+                    raise ValueError("the context vectors belong to a different corpus; "
+                                     "run scripts/build_context_vectors.py")
         chunks = np.load(chunk_file)
-        sents = np.load(sent_file)
+        if self.rank_context == "table":
+            # diagnostic: prose keeps its plain vector, only table rows take the
+            # vector embedded with their column headers
+            plain = np.load(base / "sentences.npy")
+            with_ctx = np.load(base / "sentences_ctx.npy")
+            rows = [i for i, s in enumerate(self.sents) if s["text"].count("|") >= 2]
+            sents = plain.copy()
+            sents[rows] = with_ctx[rows]
+        else:
+            sents = np.load(sent_file)
         if chunks.shape[0] != len(self.chunks) or sents.shape[0] != len(self.sents):
             raise ValueError(
                 f"vector files do not match the corpus ({chunks.shape[0]}/{len(self.chunks)} chunks, "
@@ -557,7 +615,7 @@ class Rag:
         self.sent_vecs = sents
         self.static_vectors = True
         for i, sent in enumerate(self.sents):
-            for tok in set(tokenize(sent["text"])):
+            for tok in set(tokenize(self.rank_text[i])):
                 self.term_sents.setdefault(tok, []).append(i)
 
     def _query_vector(self, q: Query):
@@ -580,6 +638,75 @@ class Rag:
         vec = acc / total
         norm = float(np.linalg.norm(vec))
         return vec / norm if norm else None
+
+    def _load_doc2query(self) -> None:
+        """Questions written offline for every sentence, and their vectors.
+
+        Doc2query: the generator reads one sentence and writes the questions a
+        person would ask to get it, once, at build time.  Nothing is generated
+        and no model is loaded at query time: the vectors are committed next to
+        the sentence vectors, and every generated question keeps the sentence it
+        came from, so the pairs are a free evaluation set.
+        """
+        import numpy as np
+
+        base = INDEX.parent / "data" / "index"
+        rows_file = base / "doc2query.jsonl"
+        vec_file = base / "doc2query.npy"
+        if not rows_file.exists() or not vec_file.exists():
+            raise FileNotFoundError(
+                "data/index/doc2query.jsonl is missing; run scripts/build_doc2query.py")
+        rows = [json.loads(l) for l in rows_file.read_text().splitlines() if l.strip()]
+        vecs = np.load(vec_file)
+        if vecs.shape[0] != len(rows):
+            raise ValueError(f"doc2query.npy holds {vecs.shape[0]} vectors for {len(rows)} questions")
+        self.q2q_rows = rows
+        self.q2q_vecs = vecs
+        for i, row in enumerate(rows):
+            for tok in set(tokenize(row["question"])):
+                self.q2q_term_idx.setdefault(tok, []).append(i)
+
+    def _query_vector_q2q(self, q: Query):
+        """A question in the generated-question space, without an encoder.
+
+        Same trick the sentence space uses: the query is the IDF-weighted mean of
+        the stored vectors whose text contains one of its content words.  Here
+        the stored vectors are generated questions, so both sides of the match
+        are questions.
+        """
+        import numpy as np
+
+        if self.q2q_vecs is None:
+            return None
+        acc = np.zeros(self.q2q_vecs.shape[1], dtype=np.float32)
+        total = 0.0
+        for term in q.terms:
+            idxs = self.q2q_term_idx.get(term)
+            if not idxs:
+                continue
+            weight = self.bm25.idf.get(term, 1.0)
+            acc += weight * self.q2q_vecs[idxs].mean(axis=0)
+            total += weight
+        if total == 0.0:
+            return None
+        vec = acc / total
+        norm = float(np.linalg.norm(vec))
+        return vec / norm if norm else None
+
+    def _q2q_sims(self, q: Query) -> list[float]:
+        """Per-sentence dense score: the best generated question of that sentence."""
+        import numpy as np
+
+        out = [0.0] * len(self.sents)
+        qv = self._query_vector_q2q(q)
+        if qv is None:
+            return out
+        sims = self.q2q_vecs @ qv
+        for i, row in enumerate(self.q2q_rows):
+            idx = row["sent_idx"]
+            if 0 <= idx < len(out) and float(sims[i]) > out[idx]:
+                out[idx] = float(sims[i])
+        return out
 
     def cache_key(self) -> str:
         """A key for the vector cache: the corpus plus every setting that changes
@@ -769,6 +896,9 @@ class Rag:
         else:  # BM25-only mode: no dense scores to add
             sims = [0.0] * len(self.sents)
 
+        if self.q2q_vecs is not None:
+            sims = self._q2q_sims(q)
+
         groups = q.groups or [[t] for t in q.terms]
         idf = self.bm25.idf
         gw = [idf.get(g[0], 1.0) for g in groups]
@@ -787,7 +917,7 @@ class Rag:
             # the section it came from (see src/junkfilter.py).
             if junk_reason(text, chunk) is not None:
                 continue
-            toks_list = tokenize(text)
+            toks_list = tokenize(self.rank_text[i] if self.rank_context else text)
             toks = set(toks_list)
             hits = self._group_hits(groups, toks)
             cov = sum(gw[i2] for i2 in hits) / total_w
@@ -951,6 +1081,32 @@ class Rag:
             window_terms |= nb_terms
         return parts
 
+    def two_sentence_answer(self, best: dict, scored: list[dict], q: "Query | None" = None,
+                            max_chars: int = 700) -> list[str]:
+        """The winning sentence with its neighbours, then a second sentence with
+        its own neighbours as a safety net.
+
+        One sentence is sometimes one clause short of the fact; two sentences,
+        each still shown with the sentence beside it, cover that without turning
+        the answer into a page.  Same merge rules as passage_window: plain prose
+        only, nothing crosses a chunk.
+        """
+        parts = list(self.passage_window(best["idx"], q=q))
+        seen = set(parts)
+        for cand in scored[1:]:
+            if cand.get("idx") == best.get("idx"):
+                continue
+            window = self.passage_window(cand["idx"], q=q)
+            extra = [w for w in window if w not in seen]
+            if not extra:
+                continue
+            if len(" ".join(parts + extra)) > max_chars:
+                continue
+            parts += extra
+            seen |= set(extra)
+            break
+        return parts
+
     def section_answer(self, idx: int, max_chars: int = 500) -> list[str]:
         """The winning chunk itself, clipped to a window around its best sentence.
 
@@ -1091,6 +1247,8 @@ class Rag:
             parts = [_clean_sentence(x) for x in self.section_answer(best["idx"])]
         elif answer_span == "window" and best.get("idx") is not None:
             parts = [_clean_sentence(x) for x in self.passage_window(best["idx"], q=q)]
+        elif answer_span == "two" and best.get("idx") is not None:
+            parts = [_clean_sentence(x) for x in self.two_sentence_answer(best, scored, q=q)]
         else:
             parts = [_clean_sentence(best["text"])]
         evidence = " ".join(x for x in parts if x)
@@ -1164,6 +1322,16 @@ def _sentences(text: str) -> list[str]:
 def _is_question_line(text: str) -> bool:
     t = text.strip()
     return t.startswith("Q:") or t.endswith("?") or t.endswith("؟")
+
+
+def _table_header(text: str) -> list[str]:
+    """The column names of a table chunk: its first row that looks like one."""
+    for line in text.splitlines():
+        if line.count("|") >= 2:
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if any(cells):
+                return cells
+    return []
 
 
 def _is_table_header(text: str) -> bool:

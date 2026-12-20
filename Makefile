@@ -10,7 +10,7 @@
 PYTHON ?= python3
 BAR ?= 22
 
-.PHONY: verify test vectors stats eval
+.PHONY: verify test vectors stats eval variants doc2query
 
 verify:
 	$(PYTHON) -m pytest -q
@@ -29,3 +29,14 @@ stats:
 
 eval:
 	$(PYTHON) eval/run_static.py --out reports/eval30_static_after.csv
+
+# the experiment harness: every variant on both question sets, with the mean
+# answer length next to the score (eval/run_variants.py has the definitions)
+variants:
+	$(PYTHON) eval/run_variants.py
+
+# the generated questions: how many, and how well the channel finds the
+# sentence a question came from (no API key, no model)
+doc2query:
+	$(PYTHON) scripts/build_doc2query.py --stats
+	$(PYTHON) eval/doc2query_eval.py

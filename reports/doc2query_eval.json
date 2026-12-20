@@ -1,0 +1,32 @@
+{
+ "all": {
+  "n": 821,
+  "sent": 205,
+  "page": 323,
+  "qsent": 470,
+  "qpage": 592,
+  "hsent": 74,
+  "hpage": 303,
+  "hpage_only": 229
+ },
+ "ar": {
+  "n": 193,
+  "sent": 72,
+  "page": 97,
+  "qsent": 105,
+  "qpage": 147,
+  "hsent": 14,
+  "hpage": 70,
+  "hpage_only": 56
+ },
+ "en": {
+  "n": 628,
+  "sent": 133,
+  "page": 226,
+  "qsent": 365,
+  "qpage": 445,
+  "hsent": 60,
+  "hpage": 233,
+  "hpage_only": 173
+ }
+}

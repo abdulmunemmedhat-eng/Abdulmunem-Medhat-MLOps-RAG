@@ -19,6 +19,10 @@ index/*.npy
 # os
 .DS_Store
 
+# doc2query build artifacts (the committed output is doc2query.jsonl + .npy)
+data/index/doc2query_raw.jsonl
+data/index/doc2query_progress.json
+
 # runtime state
 data/cache/
 data/logs/
