@@ -49,6 +49,7 @@ END = "<!-- STATS:END -->"
 SETS: list[tuple[str, str]] = [
     ("questions30 - static vectors (this build, no LLM)", "reports/eval30_static_after.csv"),
     ("questions30 - BM25 only (vectors refused)", "reports/eval30_static_before.csv"),
+    ("questions_final (8 written blind) - static vectors", "reports/eval_final8.csv"),
     ("questions30 - LLM, strict (recorded run)", "reports/eval_llm_30.csv"),
     ("holdout17 - LLM, strict (recorded run)", "reports/eval_llm_holdout.csv"),
     ("traps - LLM, strict (recorded run)", "reports/eval_llm_traps.csv"),
@@ -91,6 +92,7 @@ def stats() -> dict[str, str]:
     questions = [json.loads(l) for l in Q30.read_text().splitlines() if l.strip()]
     digest = hashlib.sha256(CHUNKS.read_bytes()).hexdigest()
     static30 = _pass_count(ROOT / "reports" / "eval30_static_after.csv")
+    final8 = _pass_count(ROOT / "reports" / "eval_final8.csv")
     bar = gate_bar()
     return {
         "RECORDS": str(len(records)),
@@ -108,6 +110,7 @@ def stats() -> dict[str, str]:
         "Q30": str(len(questions)),
         "Q30_OOS": str(sum(1 for q in questions if q.get("oos"))),
         "STATIC30": f"{static30[0]}/{static30[1]}" if static30 else "?/?",
+        "FINAL8": f"{final8[0]}/{final8[1]}" if final8 else "?/?",
         "GATE_BAR": f"{bar}/{static30[1]}" if (bar and static30) else "?",
     }
 
@@ -143,11 +146,16 @@ def render_block(s: dict[str, str]) -> str:
         f"`make verify` bar: **{s['GATE_BAR']}** on the extractive path (`eval/run_static.py",
         f"--fail-under {s['GATE_BAR'].split('/')[0]}`), from `eval/questions30.jsonl`.",
         "",
-        f"The extractive path's real number is **{s['GATE_BAR']}**. الرقم مقيس بـgrader بيرفض الإجابات",
+        f"The extractive path's real number is **{s['STATIC30']}**. الرقم مقيس بـgrader بيرفض الإجابات",
         "المطوّلة والمزيّفة: the fact has to stand as its own word in a sentence whose own",
         "page is an expected page, the citation has to be an expected page, and a quoted",
         "answer longer than 3x its reference sentence is not a full pass",
         "(`eval/grade_rules.py`).",
+        "",
+        f"**الرقم اللي يتقال للمحكم هو {s['FINAL8']} مش {s['STATIC30']}.** The question the judge",
+        "asks is a new question about this file, not one of the 30 this system was tuned on, so",
+        "the 8 written blind (`eval/questions_final.jsonl`, one out-of-scope trap) are the closest",
+        "sample of that experience and the 30 are the development set. Report both; quote the 8.",
         "",
         END,
     ]

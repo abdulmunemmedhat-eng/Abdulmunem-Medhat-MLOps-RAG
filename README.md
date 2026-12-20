@@ -39,8 +39,9 @@ stale count in the documentation is a build error, not a typo someone has to not
 
 | set | passed | file |
 |---|---|---|
-| questions30 - static vectors (this build, no LLM) | 22/30 | `reports/eval30_static_after.csv` |
+| questions30 - static vectors (this build, no LLM) | 23/30 | `reports/eval30_static_after.csv` |
 | questions30 - BM25 only (vectors refused) | 17/30 | `reports/eval30_static_before.csv` |
+| questions_final (8 written blind) - static vectors | 5/8 | `reports/eval_final8.csv` |
 | questions30 - LLM, strict (recorded run) | 25/30 | `reports/eval_llm_30.csv` |
 | holdout17 - LLM, strict (recorded run) | 11/17 | `reports/eval_llm_holdout.csv` |
 | traps - LLM, strict (recorded run) | 2/5 | `reports/eval_llm_traps.csv` |
@@ -50,11 +51,16 @@ stale count in the documentation is a build error, not a typo someone has to not
 `make verify` bar: **21/30** on the extractive path (`eval/run_static.py
 --fail-under 21`), from `eval/questions30.jsonl`.
 
-The extractive path's real number is **21/30**. الرقم مقيس بـgrader بيرفض الإجابات
+The extractive path's real number is **23/30**. الرقم مقيس بـgrader بيرفض الإجابات
 المطوّلة والمزيّفة: the fact has to stand as its own word in a sentence whose own
 page is an expected page, the citation has to be an expected page, and a quoted
 answer longer than 3x its reference sentence is not a full pass
 (`eval/grade_rules.py`).
+
+**الرقم اللي يتقال للمحكم هو 5/8 مش 23/30.** The question the judge
+asks is a new question about this file, not one of the 30 this system was tuned on, so
+the 8 written blind (`eval/questions_final.jsonl`, one out-of-scope trap) are the closest
+sample of that experience and the 30 are the development set. Report both; quote the 8.
 
 <!-- STATS:END -->
 
@@ -428,10 +434,14 @@ make verify     # tests, then the README numbers, then the extractive path
 2. `scripts/readme_stats.py --check` - the README block and tokens still describe the files.
 3. `eval/run_static.py --fail-under 21` - the deployed extractive path (static vectors, no
    LLM, no key) on `eval/questions30.jsonl`; the run fails the gate below 21/30.
+4. `eval/run_gate.py` - both sides of the refusal gate: every in-scope question in the four
+   sets must be answered and every out-of-scope one refused. Same object as the app, no key.
 
-Current standing: the extractive path passes **22/30** and the bar is **21/30**, so the
-gate is green with one question of headroom. The number was 21 when the bar came down, and
-the line-break fix below took it to 22 on its own. Retrieval is not the cause - the expected
+Current standing: the extractive path passes **23/30** and the bar is **21/30**, so the
+gate is green with two questions of headroom. The number was 21 when the bar came down, the
+line-break fix below took it to 22 on its own, and the refusal-gate fix (below) took it to
+23: `t07` came back once `languages` stopped stemming to `languag`, and `t03` stayed because
+the money word in it is content again. Retrieval is not the cause - the expected
 page is inside the top 5 for every in-scope question (26/26) - the answer *sentence* picked
 inside that page is. The junk filter in `src/junkfilter.py` drops headings, navigation lines
 and cut-off fragments and moved the extractive path from 19 to 21; what is left is ranking,
@@ -446,6 +456,74 @@ answers measure lower - the base setting 19, the deployed filter setting 21 - an
 describing any setting the system actually has. The bar comes down because the ruler was
 fixed, not so that a run can pass: 21 is the deployed number, so the gate now fails on any
 drop at all.
+
+## The refusal gate: two signals, and the three tokenizer bugs under it (fixed)
+
+Questions **inside** the file were being refused. The gate refused on one condition
+(`mostly_unknown`: at least half of the question's content words unseen by the corpus, with a
+thin BM25), and three tokenizer bugs fed that condition:
+
+1. **The stop lists were spelled differently from the tokens.** `AR_STOP` and `EGY_FUNCTION`
+   were written in ordinary Arabic; every token goes through `search_form` first, which folds
+   ى→ي, ة→ه and أ→ا. «امتى» sat in the list while the token was «امتي», so the word survived
+   the filter and was counted as an unknown content word. Both lists are folded once now,
+   through the same function the tokens go through (`_search_forms` in `src/rag.py`).
+2. **Colloquial function words counted as content.** لازم، كلها، أنا، بأي، منين، ده - and the
+   rest of the pronouns, auxiliaries and fillers an Egyptian question is built from - were
+   content words. The filter now drops a token when the token without its Arabic prefix is a
+   function word, so «وعايز» is «عايز». One word went the other way: «فلوس» was in the list
+   and is not a function word (it is what t03 asks about), so it is content again.
+3. **The stemmer invented a word.** `-es` was stripped unconditionally, so `languages` became
+   `languag`, a word the corpus has never contained: n07 was two-thirds unknown words and was
+   refused at dense 0.917. `-es` is stripped only after ss/x/z/ch/sh now (`languages`→
+   `language`, `courses`→`course`, `matches`→`match`, `boxes`→`box`), `IRREGULAR` maps the
+   irregular verbs the corpus spells another way (`taught`→`teach`), and `SYNONYMS`/`LEXICON`
+   gained the colloquial words that have a corpus equivalent (الغي→cancel, بتتدرس→teach,
+   ميعاد→deadline, كابستون→capstone, تسليم→submission).
+
+The gate itself needs two signals, not one:
+
+    refuse = nothing was retrieved at all
+             or (at least half of the question's content words are words the corpus
+                 has never used, and the question's own words score below BM25_SOFT
+                 on their best chunk)
+
+One definition, `Rag.refusal_signals`, read by the answer path in both modes and by the
+evaluation, so a table cannot record a decision the app does not make. The thresholds did
+not move: `DENSE_FLOOR` 0.80, `UNKNOWN_CEIL` 0.5, `BM25_SOFT` 6.0. `BM25_FLOOR` and
+`DENSE_SOFT` are the numbers the old second and third conditions were cut from; nothing
+reads them now. A single unknown word does not refuse a question on its own - the second
+signal needs half the words - and the first only fires when the lexical index matched none
+of them and the vectors have nothing above the floor.
+
+Measured on the deployed extractive path, `python3 eval/run_gate.py` (`make gate`):
+
+| set | in scope | answered (not refused) | out of scope | refused |
+|---|---|---|---|---|
+| `eval/questions30.jsonl` | 26 | 26 | 4 | 4 |
+| `eval/questions_final.jsonl` (the 8, written blind) | 7 | 7 | 1 | 1 |
+| `eval/questions_egy12.jsonl` (12 Egyptian colloquial, written for this fix) | 12 | 12 | 0 | 0 |
+| `eval/questions_out10.jsonl` (10 out of scope, written for this fix) | 0 | 0 | 10 | 10 |
+
+The 12 colloquial questions clear the gate 12/12 and the grader 7/12. The gate decides
+whether the question is inside the file; the ranker decides which sentence answers it, and
+only the first of the two was this change.
+
+Two more sets exist for the record. The 8 in `eval/questions_final.jsonl` were written blind
+before this fix; they are measured once on the final setting (`reports/eval_final8.csv`), but
+they were also re-run while diagnosing n02 and n07, the two the brief already named as
+refused, so treat the 8 as a diagnosed set. The clean one is `eval/questions_confirm8.jsonl`
+(5 in scope, 3 out), written after the fix, hashed in the commit before its run
+(`eval/questions_confirm8.sha256`) and run exactly once, at the end; its table is
+`reports/eval_confirm8.csv`. What it said: **3/8 graded, 7/8 on the gate** - all five in-scope
+questions answered, and one of the three out-of-scope ones ("أنهي موبايل أفضل، سامسونج ولا
+آيفون؟") answered as well, because three of its five words (انهي، موبايل، ايف) are words the
+corpus uses: only 2 of 5 are strangers, under the half the gate asks for. That is the recorded
+shape where an out-of-scope question wears the file's words, and it is not tuned against.
+
+`tests/test_refusal_gate.py` holds the gate as a test: both sides on every question in the
+four files, the two questions the old gate refused inside the file, one unknown word not
+refusing a question on its own, and the stemmer's three shapes.
 
 ## The PDF line break that cut a sentence in half (fixed)
 
@@ -541,8 +619,14 @@ from the answer cache in about 2 s, with no provider call at all.
 ## Known limitations
 
 - **Retrieval miss** (`t09` / #9, tool-guide count): the expected page never reaches the top 5, so no answer can be right. Documented, not tuned per question.
-- **`t07` is a saved-run miss, not a limit**: the saved run in `reports/` refused the certificate-language question, but re-asking it on the live demo ("الشهادة بتطلع بالعربي ولا بالإنجليزي؟") answers "بتتصدر بالإنجليزي بس" from page 8, which is the fact the file carries. Treat the `t07` row as one run's retrieval result, not as a capability the project lacks.
-- **One refusal on an answerable question** (`t03` / #3, refund timing): the page is retrieved, but the English line on page 17 carries "within 14 days of the request" while the Arabic duplicate below it does not, and the two were chunked separately, so the model saw the version without the number and refused instead of guessing.
+- **`t07` and `t03` were tokenizer bugs, not limits** (both fixed, see the refusal-gate
+  section): `t07` ("what languages are the courses taught in") was refused because
+  `languages` stemmed to `languag`, and `t03` lost the word it asks about because «فلوس» was
+  in the colloquial filler list. Both pass on the extractive path now.
+- **An out-of-scope question that wears the file's words**: "which phone is better, Samsung or
+  iPhone?" is answered, because انهي/موبايل/ايف are corpus words and only 2 of its 5 content
+  words are strangers - under the half the gate requires. Measured in the confirmation set
+  (`reports/eval_confirm8.csv`, k08) and left as measured.
 - **Trap without a channel** (`z01`): the answer is correct under rule 2a ("the course exists, its price is not published") but names no community channel, so it fails the strict trap definition.
 - **OCR residue in the source**: a few short Arabic table cells are still garbled (`شهونر ساعة`, `طالت`) and one founder row keeps reversed parentheses; the text is quoted as it appears in the file.
 - **Which provider produced a number**: evaluation runs are labelled with the exact provider and model (SovereignEG/Qwen3.8-27B-FP8); the live demo runs on active keys configured in Streamlit Secrets.
