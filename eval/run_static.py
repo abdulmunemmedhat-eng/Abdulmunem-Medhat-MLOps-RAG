@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "eval"))
 
-from grade_rules import gold_chars, grade_row, sentence_pool  # noqa: E402
+from grade_rules import LENGTH_FACTOR, gold_chars, grade_row, sentence_pool  # noqa: E402
 from run_set import grade  # noqa: E402
 from src.rag import Rag  # noqa: E402
 
@@ -89,8 +89,8 @@ def main() -> int:
     n_pass = sum(1 for r in rows if r["pass"] == "PASS")
     n_full = sum(1 for r in rows if r["full"] == "PASS")
     n_long = sum(1 for r in rows if r["too_long"] == "YES")
-    print(f"\n{n_pass}/{len(rows)} passed | {n_full} full (not over twice the reference "
-          f"length) | {n_long} flagged too long -> {out}")
+    print(f"\n{n_pass}/{len(rows)} passed | {n_full} full (not over {LENGTH_FACTOR:g}x the "
+          f"reference length) | {n_long} flagged too long -> {out}")
     if args.fail_under is not None and n_pass < args.fail_under:
         print(f"FAIL: {n_pass}/{len(rows)} is below the {args.fail_under}/{len(rows)} bar")
         return 1

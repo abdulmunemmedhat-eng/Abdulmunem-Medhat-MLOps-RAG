@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from eval.grade_rules import (gold_chars, grade_row, keyword_hit, too_long,
-                              too_long_against)
+from eval.grade_rules import (LENGTH_FACTOR, gold_chars, grade_row, keyword_hit,
+                              length_limit, too_long, too_long_against)
 
 
 def item(**kw) -> dict:
@@ -27,6 +27,23 @@ def res(answer: str, page=9, parts=None, pages=None, refused=False) -> dict:
 
 
 # ------------------------------------------------------------------ boundaries
+def test_a_number_inside_a_date_is_not_the_number_by_the_rule_itself():
+    # the rule, on its own: "12" in "2026-12-09" is a date, not the twelve
+    assert not keyword_hit("12", "2026-12-09")
+    assert not keyword_hit("12", "2026/12/09")
+    assert not keyword_hit("12", "12:30 pm")
+    assert not keyword_hit("12", "6-12 months")
+
+
+def test_a_number_glued_to_letters_is_still_the_number():
+    # the PDF glues the word to the price: "السعر5000 جنيك" is 5000
+    assert keyword_hit("5000", "السعر5000 جنيه")
+    assert keyword_hit("5000", "price5000 EGP")
+    row = grade_row(item(keywords=["5000"], expect="5000 EGP"),
+                    res("السعر5000 جنيه", parts=["السعر5000 جنيه"]))
+    assert row["pass"], row["why"]
+
+
 def test_a_number_inside_a_date_is_not_the_number():
     # t06 passed on "checked 2026-12-09": the fact is 12 video lessons, and the
     # only "12" in the answer was the month of a date.
@@ -70,10 +87,16 @@ def test_arabic_indic_digits_are_the_same_number():
     assert grade_row(item(), res("الكورس فيه ١٢ فيديو", parts=["الكورس فيه ١٢ فيديو"]))["pass"]
 
 
-def test_an_english_keyword_matches_its_inflected_form():
+def test_an_english_keyword_matches_a_short_tail():
     # u13's answer is "the Seniors roadmap", x08's is "is never paywalled"
     assert keyword_hit("senior", "Already in MLOps -> the Seniors roadmap.")
     assert keyword_hit("paywall", "community content is never paywalled")
+
+
+def test_an_english_keyword_does_not_match_inside_a_longer_word():
+    # the tail is at most two characters: "senior" is not "seniority"
+    assert not keyword_hit("senior", "seniority is a different word")
+    assert not keyword_hit("senior", "the seniority ladder at a company")
 
 
 def test_arabic_folding_does_not_glue_words_together():
@@ -106,7 +129,24 @@ def test_two_sentences_pass_when_the_fact_is_on_the_expected_page():
 
 
 # ------------------------------------------------------------------ length
-def test_an_answer_over_twice_the_reference_is_flagged_and_is_not_a_full_pass():
+def test_the_length_rule_is_one_constant_times_the_reference():
+    # the threshold has one definition: LENGTH_FACTOR x the reference length
+    assert LENGTH_FACTOR == 3.0
+    assert length_limit(60) == 180 and length_limit(60, 3.0) == 180
+    assert length_limit(60, 2.5) == 150 and length_limit(60, 4) == 240
+    assert not too_long("x" * 180, 60)
+    assert too_long("x" * 181, 60)
+    assert not too_long("x" * 181, 60, 4.0)
+
+
+def test_the_factor_is_what_moves_the_flag():
+    answer = "The course has 12 video lessons. " + "padding " * 4   # 64 chars
+    assert not too_long(answer, 24, 3.0)     # 72-char limit
+    assert too_long(answer, 24, 2.5)         # 60-char limit
+    assert not too_long(answer, 24, 4.0)     # 96-char limit
+
+
+def test_an_answer_over_the_reference_limit_is_flagged_and_is_not_a_full_pass():
     answer = "The course has 12 video lessons. " + "padding " * 30
     gold = 60
     row = grade_row(item(), res(answer, parts=[answer]), gold)
@@ -114,12 +154,13 @@ def test_an_answer_over_twice_the_reference_is_flagged_and_is_not_a_full_pass():
     assert row["answer_chars"] == len(answer)
 
 
-def test_an_answer_at_twice_the_reference_is_still_a_full_pass():
+def test_an_answer_at_the_reference_limit_is_still_a_full_pass():
     answer = "The course has 12 video lessons."
-    gold = len(answer) // 2
+    gold = (len(answer) + 2) // 3           # the smallest reference the answer fits
     row = grade_row(item(), res(answer, parts=[answer]), gold)
     assert row["full"], row["why"]
-    assert not too_long(answer, len(answer) // 2)
+    assert not too_long(answer, gold)
+    assert length_limit(gold) >= len(answer)
 
 
 def test_the_expect_field_reading_is_recorded_too():

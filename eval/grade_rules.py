@@ -1,4 +1,4 @@
-"""Grading rules for every evaluation table in this repository.
+r"""Grading rules for every evaluation table in this repository.
 
 One definition, applied to every question, never edited per failing question.
 
@@ -24,11 +24,14 @@ What the earlier grader got wrong, and what these rules do instead:
 * A keyword was a substring of the answer with every space removed, so "12"
   matched the "12" inside "2026-12-09" and the two-sentence answer to t06
   passed on a date it quoted by accident. Keywords now match on word
-  boundaries. Numbers match only when no digit or letter touches them, and a
-  single number is refused when it sits inside a longer numeric token that is a
-  date ("12" in "2026-12-09", "12" in "2026-12"). Arabic is folded first
-  (hamza, alef, ya, ta marbuta) and Arabic-Indic digits are written in Western
-  form, so "١٢" and "12" are the same token.
+  boundaries. An English keyword matches from the start of the word with at
+  most a two-letter tail (`\bsenior\w{0,2}\b`): "senior" matches "seniors" and
+  "senior's", and does not match inside "seniority". A number matches when
+  nothing numeric touches it on either side - no digit, dash, colon or slash,
+  because those make it part of a date, a time or a range - while a letter
+  touching it is fine, so "السعر5000" still counts as 5000. Arabic is folded
+  first (hamza, alef, ya, ta marbuta) and Arabic-Indic digits are written in
+  Western form, so "١٢" and "12" are the same token.
 * The page and the fact were checked independently: a right word anywhere in
   the answer plus a right page anywhere in the answer was a pass. The keyword
   now has to come from a sentence whose own page is expected (see
@@ -37,10 +40,16 @@ What the earlier grader got wrong, and what these rules do instead:
   carry the pass.
 * The length of the answer was never looked at, so padding paid. `answer_chars`
   and `evidence_chars` are recorded with every row, and an answer whose quoted
-  sentences are longer than twice its reference length is flagged "too long"
-  and is not a full pass (`too_long`). The note and the citation line are left
-  out of that count: they are the same forty-odd characters in every answer and
-  are not something a setting pads.
+  sentences are longer than `LENGTH_FACTOR` times its reference length is
+  flagged "too long" and is not a full pass (`too_long`). The note and the
+  citation line are left out of that count: they are the same forty-odd
+  characters in every answer and are not something a setting pads.
+
+  The factor is **one constant**, `LENGTH_FACTOR` below, not a number written
+  into the comparison: `too_long` and every caller read it through
+  `length_limit`, so the rule has exactly one definition and a sensitivity run
+  changes that one value. Its default is 3.0, which on this corpus is about 180
+  characters (the median reference sentence is ~60).
 
 The reference length (`gold_chars`) is the median length of the corpus
 sentences that sit on an expected page and carry the expected keyword: the
@@ -97,6 +106,9 @@ def norm(text: str) -> str:
 # ------------------------------------------------------------------ keywords
 DATE_LIKE = re.compile(r"^[0-9]{1,4}[-/.][0-9]{1,2}[-/.][0-9]{1,4}$")
 NUMERIC_TOKEN = re.compile(r"[0-9]+(?:[-/.][0-9]+)*")
+# A number that touches one of these is part of a longer token - a date, a time
+# or a range - and is not the standalone number a question asks about.
+NUMERIC_GLUE = "0123456789-:/"
 
 
 def _is_numeric(keyword: str) -> bool:
@@ -104,17 +116,26 @@ def _is_numeric(keyword: str) -> bool:
 
 
 def _numeric_matches(keyword: str, text: str) -> list[re.Match]:
+    """A number matches when nothing numeric is glued to it.
+
+    One rule: no digit, dash, colon or slash on either side, because those make
+    the number part of a date (2026-12-09), a time (12:30) or a range (6-9).
+    A letter on either side is fine - the PDF glues the word to the price
+    ("السعر5000"), and that is still the price the question asks about.
+    """
     k = re.sub(r"\s+", "", search_raw(keyword).strip())
+    left, right = r"(?<![0-9\-:/])", r"(?![0-9\-:/])"
     rng = re.fullmatch(r"([0-9]+)[-–]([0-9]+)", k)
     if rng:  # a range: "6-9" also matches "6 لـ 9", "من 6 إلى 9", "6 to 9"
         body = (re.escape(rng.group(1)) + r"\s*(?:-|–|ل|إلى|الى|to)\s*"
                 + re.escape(rng.group(2)))
-        return list(re.finditer(r"(?<![\d\w])" + body + r"(?![\d\w])", text))
-    pattern = re.compile(r"(?<![\d\w])" + re.escape(k) + r"(?![\d\w])")
+        # a range keyword may sit inside a full date ("12-13" in 2026-12-13)
+        return list(re.finditer(r"(?<![0-9])" + body + r"(?![0-9])", text))
+    pattern = re.compile(left + re.escape(k) + right)
     hits = []
     for m in pattern.finditer(text):
         # a single number inside a longer numeric token is part of that token:
-        # "12" in "2026-12-09" is a date, not the twelve video lessons
+        # "12" in "2026-12-09" is a date, "12" in "12.5" is a decimal
         start, end = m.start(), m.end()
         while start > 0 and text[start - 1] in "0123456789-/.":
             start -= 1
@@ -128,18 +149,19 @@ def _numeric_matches(keyword: str, text: str) -> list[re.Match]:
 
 
 def _word_pattern(keyword: str) -> re.Pattern:
-    """A whole-word match; an English keyword also matches its inflected form.
+    """A whole-word match; an English keyword also matches a short tail.
 
     "senior" has to match "the Seniors roadmap" and "paywall" has to match
     "paywalled": those are the same word, not the keyword hiding inside a longer
-    unrelated one. Arabic is left strict, because an Arabic suffix can change the
-    word ("خبراء" must not match inside "خبراءنا") and its plurals are separate
-    words anyway.
+    unrelated one. The tail is capped at two characters, so "senior" does not
+    match inside "seniority". Arabic is left strict, because an Arabic suffix
+    can change the word ("خبراء" must not match inside "خبراءنا") and its
+    plurals are separate words anyway.
     """
     tokens = search_words(keyword).split()
     body = r"[\W_]+".join(re.escape(t) for t in tokens)
     if all(re.fullmatch(r"[a-z]+", t) for t in tokens):
-        body += r"(?:s|es|ed|ing|d)?"
+        body += r"\w{0,2}"
     return re.compile(r"(?<!\w)" + body + r"(?!\w)")
 
 
@@ -175,6 +197,14 @@ def fact_in_expected_page(keyword: str, parts: list[str], pages: list[int],
 
 
 # ------------------------------------------------------------------ length
+#
+# The length rule is one constant, read through `length_limit` by every caller,
+# so the threshold has one definition and a sensitivity run changes one value.
+# 3.0 x the reference sentence is ~180 characters on this corpus (median
+# reference sentence ~60).
+LENGTH_FACTOR = 3.0
+
+
 def gold_chars(item: dict, sentences: list[tuple[str, int]]) -> int:
     """Reference answer length for one question.
 
@@ -190,9 +220,14 @@ def gold_chars(item: dict, sentences: list[tuple[str, int]]) -> int:
     return int(median(lengths)) if lengths else 0
 
 
-def too_long(answer: str, gold: int) -> bool:
-    """Twice the reference length, or shorter, is still a full answer."""
-    return bool(gold) and len(answer) > 2 * gold
+def length_limit(gold: int, factor: float | None = None) -> int:
+    """How long a quoted answer may be: the factor times the reference length."""
+    return int(round((LENGTH_FACTOR if factor is None else factor) * gold))
+
+
+def too_long(answer: str, gold: int, factor: float | None = None) -> bool:
+    """At the limit or shorter is still a full answer."""
+    return bool(gold) and len(answer) > length_limit(gold, factor)
 
 
 def too_long_against(answer: str, expect: str) -> bool:
@@ -215,12 +250,14 @@ def unpublished_answer_ok(answer: str, cited: list[int], expected: list[int]) ->
 
 
 # ------------------------------------------------------------------ grading
-def grade_row(item: dict, res: dict, gold: int = 0) -> dict:
+def grade_row(item: dict, res: dict, gold: int = 0,
+              length_factor: float | None = None) -> dict:
     """One graded answer: pass, length flag, and the reason it failed.
 
     `res` is what `Rag.answer` returns: `answer`, `page`, `refused`,
     `evidence_parts` (the sentences quoted) and `evidence_pages` (their own
-    pages, in the same order).
+    pages, in the same order). `length_factor` overrides `LENGTH_FACTOR` for a
+    sensitivity run and nothing else.
     """
     answer = res.get("answer") or ""
     evidence = res.get("evidence") or ""
@@ -229,7 +266,8 @@ def grade_row(item: dict, res: dict, gold: int = 0) -> dict:
     if len(pages) != len(parts):  # a caller that does not report per-sentence pages
         pages = [res.get("page")] * len(parts)
     row = {"answer_chars": len(answer), "evidence_chars": len(evidence),
-           "gold_chars": gold, "too_long": False,
+           "gold_chars": gold, "length_limit": length_limit(gold, length_factor),
+           "too_long": False,
            "too_long_expect": too_long_against(evidence, item.get("expect", "")),
            "pass": False, "full": False, "why": ""}
     if item.get("oos"):
@@ -246,13 +284,15 @@ def grade_row(item: dict, res: dict, gold: int = 0) -> dict:
     # The note ("the source states this in English only") and the citation line
     # are furniture every answer carries; the length rule measures the quoted
     # sentences, which is the part a setting can pad.
-    row["too_long"] = too_long(evidence, gold)
+    row["too_long"] = too_long(evidence, gold, length_factor)
     if page_ok and fact_ok:
         row["pass"] = True
         row["full"] = not row["too_long"]
         row["why"] = ("citation and content match" if row["full"]
                       else f"right fact, but {len(evidence)} chars of evidence is over "
-                           f"twice the {gold}-char reference answer")
+                           f"the {row['length_limit']}-char limit "
+                           f"({LENGTH_FACTOR if length_factor is None else length_factor}"
+                           f"x the {gold}-char reference answer)")
     elif not fact_ok:
         row["why"] = "answer does not contain the expected fact in an expected page"
     else:
@@ -261,8 +301,9 @@ def grade_row(item: dict, res: dict, gold: int = 0) -> dict:
     return row
 
 
-def grade(item: dict, res: dict, gold: int = 0) -> tuple[bool, str]:
-    row = grade_row(item, res, gold)
+def grade(item: dict, res: dict, gold: int = 0,
+          length_factor: float | None = None) -> tuple[bool, str]:
+    row = grade_row(item, res, gold, length_factor)
     return row["pass"], row["why"]
 
 

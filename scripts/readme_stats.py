@@ -33,12 +33,14 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 README = ROOT / "README.md"
 META = ROOT / "data" / "index" / "meta.json"
 CHUNKS = ROOT / "clean" / "chunks.jsonl"
 CLEAN = ROOT / "data" / "clean_kb.jsonl"
 Q30 = ROOT / "eval" / "questions30.jsonl"
 MAKEFILE = ROOT / "Makefile"
+BASELINE = ROOT / "reports" / "baseline_frozen.json"
 
 START = "<!-- STATS:START -->"
 END = "<!-- STATS:END -->"
@@ -161,6 +163,15 @@ def rendered_readme(text: str, s: dict[str, str]) -> str:
     return out
 
 
+def rendered_baseline(text: str) -> str:
+    """The frozen baseline block, rendered from the run that produced it."""
+    from eval.frozen_block import apply_block  # imported here: it needs no heavy deps
+
+    if not BASELINE.exists():
+        return text
+    return apply_block(text, json.loads(BASELINE.read_text()))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--write", action="store_true", help="rewrite README.md from the files")
@@ -170,7 +181,7 @@ def main() -> int:
     current = README.read_text()
     s = stats()
     try:
-        expected = rendered_readme(current, s)
+        expected = rendered_baseline(rendered_readme(current, s))
     except SystemExit as exc:
         print(f"error: {exc}")
         return 1
