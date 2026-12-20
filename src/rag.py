@@ -432,7 +432,8 @@ class BM25:
 
 class Rag:
     def __init__(self, use_dense: bool = True, use_static_vectors: bool = False,
-                 rank_context: bool = False, doc2query: bool = False):
+                 rank_context: bool = False, doc2query: bool = False,
+                 junk_filter: bool = True):
         self.chunks = [json.loads(l) for l in CHUNKS.read_text().splitlines() if l.strip()]
         # BM25F field weights: title x2, bilingual label x1, body x1. The title is
         # the document's own heading; the label carries the same heading in the
@@ -469,6 +470,10 @@ class Rag:
                           for s in self.sents]
         self.sent_bm25 = BM25([tokenize(t) for t in self.rank_text])
         self.doc2query = doc2query
+        # Measurement switch, not a feature: eval/run_variants.py turns the junk
+        # filter off to measure the path as it was before the filter existed.
+        # The app always runs with it on.
+        self.junk_filter = junk_filter
         self.q2q_rows: list[dict] = []
         self.q2q_vecs = None
         self.q2q_term_idx: dict[str, list[int]] = {}
@@ -915,7 +920,7 @@ class Rag:
             # line break cut off is not an answer, whatever it scores: it is not
             # a candidate at all.  The rules only look at the line's shape and at
             # the section it came from (see src/junkfilter.py).
-            if junk_reason(text, chunk) is not None:
+            if self.junk_filter and junk_reason(text, chunk) is not None:
                 continue
             toks_list = tokenize(self.rank_text[i] if self.rank_context else text)
             toks = set(toks_list)
@@ -1009,7 +1014,7 @@ class Rag:
                 text_out, moved = sent["next"], True
                 win_idx = i + 1  # the window belongs to the answer, not the question
                 score += 0.01
-            if moved and junk_reason(text_out, chunk) is not None:
+            if moved and self.junk_filter and junk_reason(text_out, chunk) is not None:
                 continue  # the line the question was moved onto is junk too
             if _is_heading_like(text_out):
                 score -= 0.60
@@ -1051,14 +1056,15 @@ class Rag:
         different topic on the same page is left out.
         """
         sent = self.sents[idx]
+        page = sent["chunk"]["page"]
         ids = self.chunk_sents.get(sent["chunk_idx"], [])
         if not ids or not self._mergeable(sent["text"]):
-            return [sent["text"]]
+            return [(sent["text"], page)]
         q_terms = {t for g in (q.groups if q else []) for t in g}
         pos = ids.index(idx)
         base = sent["text"]
         # the answer sentence leads; neighbours follow it in reading order
-        parts = [base]
+        parts = [(base, page)]
         window_terms = set(tokenize(base))
         # a neighbour that says "not published" contradicts an answer that does
         # name the person or give the number
@@ -1075,9 +1081,9 @@ class Rag:
             nb_terms = set(tokenize(nb))
             if not (nb_terms & q_terms or nb_terms & window_terms):
                 continue  # same page, different topic
-            if len(" ".join(parts + [nb])) > max_chars:
+            if len(" ".join(t for t, _ in parts) + " " + nb) > max_chars:
                 continue
-            parts.append(nb)
+            parts.append((nb, page))
             window_terms |= nb_terms
         return parts
 
@@ -1092,18 +1098,18 @@ class Rag:
         only, nothing crosses a chunk.
         """
         parts = list(self.passage_window(best["idx"], q=q))
-        seen = set(parts)
+        seen = {t for t, _ in parts}
         for cand in scored[1:]:
             if cand.get("idx") == best.get("idx"):
                 continue
             window = self.passage_window(cand["idx"], q=q)
-            extra = [w for w in window if w not in seen]
+            extra = [w for w in window if w[0] not in seen]
             if not extra:
                 continue
-            if len(" ".join(parts + extra)) > max_chars:
+            if len(" ".join(t for t, _ in parts) + " " + " ".join(t for t, _ in extra)) > max_chars:
                 continue
             parts += extra
-            seen |= set(extra)
+            seen |= {t for t, _ in extra}
             break
         return parts
 
@@ -1116,11 +1122,12 @@ class Rag:
         heading, question line, table row or boilerplate.
         """
         sent = self.sents[idx]
+        page = sent["chunk"]["page"]
         ids = self.chunk_sents.get(sent["chunk_idx"], [])
         if not ids or not self._mergeable(sent["text"]):
-            return [sent["text"]]
+            return [(sent["text"], page)]
         pos = ids.index(idx)
-        parts = [sent["text"]]
+        parts = [(sent["text"], page)]
         used = len(sent["text"])
         step = 1
         while step < len(ids):
@@ -1131,7 +1138,7 @@ class Rag:
                 nb = self.sents[ids[j]]["text"]
                 if not self._mergeable(nb) or used + len(nb) > max_chars:
                     continue
-                parts = (parts + [nb]) if j > pos else ([nb] + parts)
+                parts = (parts + [(nb, page)]) if j > pos else ([(nb, page)] + parts)
                 used += len(nb)
                 added = True
             if not added:
@@ -1242,16 +1249,19 @@ class Rag:
         conf = self.confidence(q, best["chunk"])  # reported, not used to refuse
         if weak_retrieval or no_real_match or mostly_unknown:
             return self._idk(q, ranked, scored)
-        parts: list[str] = []
+        pairs: list[tuple[str, int]] = []
         if answer_span == "section" and best.get("idx") is not None:
-            parts = [_clean_sentence(x) for x in self.section_answer(best["idx"])]
+            pairs = [(_clean_sentence(x), pg) for x, pg in self.section_answer(best["idx"])]
         elif answer_span == "window" and best.get("idx") is not None:
-            parts = [_clean_sentence(x) for x in self.passage_window(best["idx"], q=q)]
+            pairs = [(_clean_sentence(x), pg) for x, pg in self.passage_window(best["idx"], q=q)]
         elif answer_span == "two" and best.get("idx") is not None:
-            parts = [_clean_sentence(x) for x in self.two_sentence_answer(best, scored, q=q)]
+            pairs = [(_clean_sentence(x), pg)
+                     for x, pg in self.two_sentence_answer(best, scored, q=q)]
         else:
-            parts = [_clean_sentence(best["text"])]
-        evidence = " ".join(x for x in parts if x)
+            pairs = [(_clean_sentence(best["text"]), best["chunk"]["page"])]
+        pairs = [(t, pg) for t, pg in pairs if t]
+        parts = [t for t, _ in pairs]
+        evidence = " ".join(parts)
         chunk = best["chunk"]
         is_ar = bool(re.search(r"[\u0600-\u06FF]", evidence))
         note = ""
@@ -1263,7 +1273,10 @@ class Rag:
         return {
             "question": question, "lang": q.lang, "egyptian": q.egyptian,
             "answer": f"{note}{evidence}\n\n{citation}", "evidence": evidence,
-            "note": note.strip(), "evidence_parts": [x for x in parts if x],
+            "note": note.strip(), "evidence_parts": parts,
+            # the page each quoted sentence came from, in the same order: the
+            # grader checks that the fact and the page are in the same sentence
+            "evidence_pages": [pg for _, pg in pairs],
             "refused": False, "section": chunk["section"], "page": chunk["page"],
             "chunk_id": chunk["chunk_id"], "score": round(best["score"], 3),
             "best_dense": round(best_dense, 3), "best_bm25": round(best_bm25, 2),

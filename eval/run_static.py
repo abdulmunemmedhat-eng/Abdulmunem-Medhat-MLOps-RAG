@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "eval"))
 
+from grade_rules import gold_chars, grade_row, sentence_pool  # noqa: E402
 from run_set import grade  # noqa: E402
 from src.rag import Rag  # noqa: E402
 
@@ -56,10 +57,12 @@ def main() -> int:
     print(f"path: {'static vectors' if rag.static_vectors else 'BM25 only'} "
           f"· {len(rag.chunks)} chunks · {len(items)} questions")
 
+    pool = sentence_pool(rag)
     rows = []
     for item in items:
         res = rag.answer(item["q"])
-        ok, why = grade(item, res)
+        graded = grade_row(item, res, gold_chars(item, pool))
+        ok, why = graded["pass"], graded["why"]
         rows.append({
             "id": item["id"], "lang": item["lang"], "question": item["q"],
             "expected": item["expect"], "expected_pages": item["pages"],
@@ -67,6 +70,11 @@ def main() -> int:
             "cited_section": res["section"], "cited_page": res["page"],
             "refused": res["refused"], "pass": "PASS" if ok else "FAIL", "why": why,
             "best_dense": res.get("best_dense"), "best_bm25": res.get("best_bm25"),
+            "answer_chars": graded["answer_chars"],
+            "evidence_chars": graded["evidence_chars"],
+            "gold_chars": graded["gold_chars"],
+            "too_long": "YES" if graded["too_long"] else "",
+            "full": "PASS" if graded["full"] else "FAIL",
         })
         if not args.quiet:
             print(f"{'PASS' if ok else 'FAIL'} {item['id']}: {item['q'][:55]} -> {why}")
@@ -79,7 +87,10 @@ def main() -> int:
         writer.writerows(rows)
 
     n_pass = sum(1 for r in rows if r["pass"] == "PASS")
-    print(f"\n{n_pass}/{len(rows)} passed -> {out}")
+    n_full = sum(1 for r in rows if r["full"] == "PASS")
+    n_long = sum(1 for r in rows if r["too_long"] == "YES")
+    print(f"\n{n_pass}/{len(rows)} passed | {n_full} full (not over twice the reference "
+          f"length) | {n_long} flagged too long -> {out}")
     if args.fail_under is not None and n_pass < args.fail_under:
         print(f"FAIL: {n_pass}/{len(rows)} is below the {args.fail_under}/{len(rows)} bar")
         return 1
