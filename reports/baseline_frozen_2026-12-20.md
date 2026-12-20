@@ -36,20 +36,20 @@ passing answers that were flagged, not every flagged row.
 
 | setting | 30: pass | 30: full | 30: too long | 30: mean chars | 10: pass | 10: full | 10: too long | 10: mean chars | old grader 30 | old grader 10 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| base | 19 | 19 | 0 | 140.5 | 7 | 7 | 0 | 133 | 19 | 7 |
-| filter | 21 | 21 | 0 | 145.7 | 7 | 7 | 0 | 134 | 21 | 7 |
-| expand | 21 | 21 | 0 | 174.9 | 7 | 6 | 1 | 160.9 | 21 | 7 |
-| filter+expand | 22 | 21 | 1 | 179.5 | 7 | 6 | 1 | 167 | 22 | 7 |
-| two | 24 | 11 | 13 | 277.2 | 7 | 4 | 3 | 273.3 | 25 | 7 |
-| doc2query | 21 | 21 | 0 | 146 | 7 | 7 | 0 | 133.5 | 21 | 7 |
+| base | 20 | 20 | 0 | 157.0 | 7 | 7 | 0 | 141.7 | 20 | 7 |
+| filter | 22 | 22 | 0 | 165.0 | 7 | 7 | 0 | 151 | 22 | 7 |
+| expand | 22 | 22 | 0 | 211.2 | 7 | 7 | 0 | 160.9 | 22 | 7 |
+| filter+expand | 23 | 22 | 1 | 216.2 | 7 | 7 | 0 | 170.2 | 23 | 7 |
+| two | 25 | 12 | 13 | 315.3 | 7 | 4 | 3 | 276.5 | 26 | 7 |
+| doc2query | 21 | 21 | 0 | 163.7 | 7 | 7 | 0 | 151 | 21 | 7 |
 
-**Length sensitivity** — the same answers re-graded at each factor, `full` passes on the 30-question set (the mean reference answer is 59.8 characters, so 3x is about 179):
+**Length sensitivity** — the same answers re-graded at each factor, `full` passes on the 30-question set (the mean reference answer is 69.8 characters, so 3x is about 209):
 
-- **2.5x** — base 19, filter 21, expand 18, filter+expand 18, two 6, doc2query 21
-- **3x** — base 19, filter 21, expand 21, filter+expand 21, two 11, doc2query 21
-- **4x** — base 19, filter 21, expand 21, filter+expand 22, two 17, doc2query 21
+- **2.5x** — base 19, filter 21, expand 19, filter+expand 19, two 10, doc2query 20
+- **3x** — base 20, filter 22, expand 22, filter+expand 22, two 12, doc2query 21
+- **4x** — base 20, filter 22, expand 22, filter+expand 22, two 18, doc2query 21
 
-**The order flips with the factor** (position at 2.5/3/4x: base 3/5/5, filter 2/4/4, expand 5/3/3, filter+expand 4/1/1, doc2query 1/2/2). The length of an answer is therefore a recorded column only — `too_long` and `length_limit` are in every row of every CSV — and it does not enter the success count: `pass` is the success column, and the ordering to read is by `pass`.
+**The order flips with the factor** (position at 2.5/3/4x: filter 1/3/3, expand 4/2/2, filter+expand 3/1/1, doc2query 2/4/4). The length of an answer is therefore a recorded column only — `too_long` and `length_limit` are in every row of every CSV — and it does not enter the success count: `pass` is the success column, and the ordering to read is by `pass`.
 
 `pass` does not move with the factor in any setting on either set, which is the measured form of the same statement: the length rule gates `full` and nothing else.
 
@@ -60,14 +60,14 @@ older word and number rules. Same answers, two rules:
 
 | setting | 30: pass | 30: full | 10: pass | 10: full |
 |---|---|---|---|---|
-| base | 19 -> 19 | 19 -> 19 | 7 -> 7 | 7 -> 7 |
-| filter | 21 -> 21 | 21 -> 21 | 7 -> 7 | 7 -> 7 |
-| expand | 21 -> 21 | 16 -> 21 | 7 -> 7 | 5 -> 6 |
-| filter+expand | 22 -> 22 | 16 -> 21 | 7 -> 7 | 5 -> 6 |
-| two | 23 -> 24 | 4 -> 11 | 7 -> 7 | 2 -> 4 |
+| base | 19 -> 20 | 19 -> 20 | 7 -> 7 | 7 -> 7 |
+| filter | 21 -> 22 | 21 -> 22 | 7 -> 7 | 7 -> 7 |
+| expand | 21 -> 22 | 16 -> 22 | 7 -> 7 | 5 -> 7 |
+| filter+expand | 22 -> 23 | 16 -> 22 | 7 -> 7 | 5 -> 7 |
+| two | 23 -> 25 | 4 -> 12 | 7 -> 7 | 2 -> 4 |
 | doc2query | 21 -> 21 | 21 -> 21 | 7 -> 7 | 7 -> 7 |
 
-Order by `pass` on the 30-question set — before: two, filter+expand, doc2query, expand, filter, base; after: two, filter+expand, doc2query, expand, filter, base.
-No setting changed position by `pass`.
-Pass counts that moved: two on the 30-question set 23 -> 24. Each move is a row the rule stopped refusing; the per-question CSVs carry the `why` for every row, and no retrieval or ranking code changed.
+Order by `pass` on the 30-question set — before: two, filter+expand, doc2query, expand, filter, base; after: two, filter+expand, expand, filter, doc2query, base.
+Settings whose position moved: doc2query, base.
+Pass counts that moved: base on the 30-question set 19 -> 20; filter on the 30-question set 21 -> 22; expand on the 30-question set 21 -> 22; filter+expand on the 30-question set 22 -> 23; two on the 30-question set 23 -> 25. Each move is a row the rule stopped refusing; the per-question CSVs carry the `why` for every row, and no retrieval or ranking code changed.
 

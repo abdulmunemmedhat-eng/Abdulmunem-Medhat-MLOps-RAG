@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import llm
+from .chunk import glue_cut_lines
 from .junkfilter import junk_reason
 from .normalize import search_form
 
@@ -1435,6 +1436,14 @@ def _sentences(text: str) -> list[str]:
     # the "Table (section X, page N)" line is chunk metadata, not content
     text = re.sub(r"^Table \(section[^)]*\)\s*", "", text, flags=re.M)
     parts = re.split(r"(?<=[.!?؟])\s+|\n+", text)
+    # A PDF line break inside a sentence leaves a fragment: the part does not end
+    # with punctuation because the rest of the sentence is on the next line.  It
+    # is not a sentence of its own - glued to its continuation it is whole again,
+    # and it stops competing with the sentence that actually answers (x09:
+    # "…don't share session links or" against "paid content outside the course.").
+    # The rule lives in the chunker; it is applied here because the corpus text is
+    # committed and its chunk vectors are built from it.
+    parts = glue_cut_lines([p.strip() for p in parts if p.strip()])
     # "Eng. Sameh Amin" is one sentence, not two: glue a fragment that follows
     # an abbreviation back onto it
     merged: list[str] = []

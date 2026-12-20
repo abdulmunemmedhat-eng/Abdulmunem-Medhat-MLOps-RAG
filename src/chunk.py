@@ -14,6 +14,7 @@ import json
 import re
 from pathlib import Path
 
+from .junkfilter import BULLET, NUMBERING
 from .normalize import search_form
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -85,6 +86,75 @@ A_LINE = re.compile(r"^(?:A|ج)\s*[:.]", re.I)
 
 def split_sentences(text: str) -> list[str]:
     return [p.strip() for p in SENT_SPLIT.split(text) if p and len(p.strip()) > 1]
+
+
+# ---------------------------------------------------------------- line breaks
+#
+# A PDF line break that falls inside a sentence leaves the line with no terminal
+# punctuation and the rest of the sentence on the line below it.  Read as two
+# units, the first half is a cut-off fragment: it cannot be quoted as an answer,
+# and when it happens to hold the question's words it competes with the sentence
+# that actually answers ("...don't share session links or" against "paid content
+# outside the course.").  Such a line is not a unit of its own - glued to the
+# line below it, the sentence is whole again.
+#
+# The rule has to be narrow, because every list item, heading and table row in
+# this corpus also ends without a period.  A line is only a cut when the line
+# below continues it: it starts in lowercase, or the line ends on a joining word,
+# or it ends on a hyphen the PDF put there.
+TERMINAL_PUNCT = re.compile(r"[.!?؟:;،,…\"'»\)\]]\s*$")
+JOINING = set("""the a an of to in on at by with for from and or but not no is are was were be been
+that this these those as if than then when which who whom whose your their its our my his her you we they it
+into over under about more less any some all each every per via using between within without during after
+before up out so such both other another only also just same very can could will would should may might must
+do does did has have had""".split())
+AR_JOINING = set("""من في علي على عن الي إلى مع ان أن إن ما لا او أو و ثم بعد قبل خلال حسب حتي حتى بين لكل
+التي الذي اللي هو هي هم كل بعض غير عند لدي""".split())
+LAST_WORD = re.compile(r"([A-Za-z\u0600-\u06FF]+)\s*$")
+STARTS_LOWER = re.compile(r"^[a-z]")
+TRAILING_HYPHEN = re.compile(r"(?<!-)-(?!-)\s*$")
+
+
+def _heading_shaped(line: str) -> bool:
+    """A short line with no punctuation is a heading or a label, not half a
+    sentence: it is a unit of its own whatever the line below it looks like."""
+    return len(line) <= 60 and len(line.split()) <= 6 and not re.search(r"[.,;:]", line)
+
+
+def _cut_by_line_break(line: str, nxt: str) -> bool:
+    """Did the PDF's line break cut this sentence, with `nxt` its continuation?"""
+    line, nxt = line.strip(), nxt.strip()
+    if not line or not nxt or TERMINAL_PUNCT.search(line):
+        return False
+    if "|" in line or "|" in nxt:                    # a table row is a row
+        return False
+    if BULLET.match(nxt) or Q_LINE.match(nxt) or A_LINE.match(nxt) or NUMBERING.match(nxt):
+        return False
+    if _heading_shaped(line) or _heading_shaped(nxt):
+        return False
+    last = LAST_WORD.search(line)
+    word = last.group(1).lower() if last else ""
+    if STARTS_LOWER.match(nxt) and word:
+        # "…and community support are free; community content" + "is never paywalled."
+        return True
+    if word in JOINING or word in AR_JOINING:
+        # "…ب InstaPay أو" + "Vodafone Cash" - only when the line below does not
+        # open a new capitalised sentence
+        return not re.match(r"^[A-Z][a-z]", nxt)
+    if TRAILING_HYPHEN.search(line):
+        return True
+    return False
+
+
+def glue_cut_lines(lines: list[str]) -> list[str]:
+    """Join every line the PDF cut in half to the line that continues it."""
+    out: list[str] = []
+    for line in lines:
+        if out and _cut_by_line_break(out[-1], line):
+            out[-1] = f"{out[-1].rstrip()} {line.lstrip()}"
+        else:
+            out.append(line)
+    return out
 
 
 def logical_units(text: str) -> list[str]:
