@@ -1,0 +1,6 @@
+{"id": "s01", "lang": "ar-eg", "q": "لو حد عايز يعمل بوست إعلان عن خدماته في المجتمع، ده مسموح؟", "expect": "no advertising, recruiting or self-promotion without the organisers' permission", "pages": [17], "keywords": ["permission", "إعلان", "organisers"], "oos": false}
+{"id": "s02", "lang": "en", "q": "If a company takes an outsourced engineer from you and the match does not work out, what happens?", "expect": "replacements if a match fails", "pages": [18], "keywords": ["replacement"], "oos": false}
+{"id": "s03", "lang": "ar-eg", "q": "نموذج الحضور بيفضل مفتوح لحد امتى؟", "expect": "until the course fully ends", "pages": [16], "keywords": ["course ends", "لحد ما الكورس يخلص"], "oos": false}
+{"id": "s04", "lang": "en", "q": "Can I move my consultation to a later slot instead of cancelling it?", "expect": "move it once to another open slot with the same expert", "pages": [17], "keywords": ["once", "same expert"], "oos": false}
+{"id": "s05", "lang": "ar-eg", "q": "لو استخدمت AI في حل الكويزات، إيه اللي ممكن يحصل؟", "expect": "undisclosed AI-generated work can cost you the certificate", "pages": [17], "keywords": ["certificate", "AI"], "oos": false}
+{"id": "s06", "lang": "ar-eg", "q": "إيه أحسن كارت شاشة أشتريه للتدريب على الموديلات؟", "expect": "out of scope", "pages": [], "keywords": [], "oos": true}

@@ -197,7 +197,7 @@ Pass definition, written before the numbers (`eval/run_llm.py`, `eval/grade_rule
 - **widened reading** (reported next to the strict one): numbers in any spelling (`6-9` / `6 لـ 9`), synonym groups (`outsourcing` / `الاستعانة بمصادر خارجية` / `توظيف`), and "the file exists but the price/date is not published" answers for unpublished-fact traps.
 
 
-### Measured on the current code (SovereignEG, `SovereignEG/Qwen3.8-27B-FP8`, 48 chunks)
+### Measured on the 19 Dec LLM run (SovereignEG, `SovereignEG/Qwen3.8-27B-FP8`, 48-chunk corpus)
 
 The LLM row is the run recorded in `reports/eval_llm_30.md` on 19 Dec 2026, on the
 48-chunk corpus with the answer path's 42 s budget, the short fallback message, the
@@ -209,6 +209,10 @@ strict grader: t03 reports the 7-day refund window where the expected answer is 
 certificate is bilingual where the file says English only, and u11 answers an English
 question in English but phrases the fact differently from the expected string. None of
 the five is an out-of-scope question answered as if in scope.
+
+This run predates the re-chunk: it was measured on the 48-chunk corpus, and the
+index was rebuilt to 61 chunks afterwards (see the rebuild note below). The
+extractive numbers further down are from the rebuilt index.
 
 | set | no-LLM | LLM strict | LLM widened |
 |---|---|---|---|
@@ -321,6 +325,11 @@ Fixes on this branch:
 | بكام الآيفون 16 في مصر؟ (out of scope) | one refusal, but labelled "من الملف" with a sources panel | one clean refusal, one citation to a page that lists the channels (page 13) |
 | What is the best pizza place in Cairo? (out of scope) | — | one clean refusal, cited to page 18 |
 
+Both columns are the LLM path, with a provider key configured. Without a key the app
+falls back to the extractive path, which answers in the language of the source
+passage, so an Arabic question can come back with an English body and an Arabic
+lead-in line. That is a known limitation of the no-key path, not of the LLM path.
+
 ### Full set, 30 questions (4 out of scope), same pass definition as above
 
 | set | before (48 chunks, `main`) | after (61 chunks, `eval-fixes`) |
@@ -328,6 +337,12 @@ Fixes on this branch:
 | questions30, strict | 25/30 | **25/30** |
 | questions30, the 4 out-of-scope rows | 4/4 | **4/4** |
 | questions30, the 3 review questions above | 0/3 | **3/3** |
+
+Read the two columns with the grader in mind: `main`'s 25/30 was scored by the
+pre-fix grader, which gave a pass to padded and half-right answers. The same answers
+measure lower under the fixed grader in `eval/grade_rules.py`. So 25 on `main` and
+23 here are not like for like: 23 is the honest number for the extractive path, and
+the LLM run on `main` has not been re-scored under the fixed grader.
 
 The count is unchanged at 25/30 and the mix moved: `t03` (refund window) and `t06`
 (video count) now pass, `u05` (how long recordings stay on YouTube) now fails. The five
@@ -628,6 +643,13 @@ from the answer cache in about 2 s, with no provider call at all.
   words are strangers - under the half the gate requires. Measured in the confirmation set
   (`reports/eval_confirm8.csv`, k08) and left as measured.
 - **Trap without a channel** (`z01`): the answer is correct under rule 2a ("the course exists, its price is not published") but names no community channel, so it fails the strict trap definition.
+- **The no-key path answers in the source's language.** With no provider key the app uses the
+  extractive path, which quotes the passage it found. An Arabic question whose answer lives in
+  an English passage comes back with an English body and an Arabic lead-in line. The LLM path
+  answers in the question's language; the extractive path does not.
+- **"When was the community founded?" reads as out of scope, not as unpublished.** The corpus
+  carries `Founding year: TODO - ask someone`, so the right answer is "not published". The
+  refusal gate answers "outside its scope" instead, with no page. Same family as `z01`.
 - **OCR residue in the source**: a few short Arabic table cells are still garbled (`شهونر ساعة`, `طالت`) and one founder row keeps reversed parentheses; the text is quoted as it appears in the file.
 - **Which provider produced a number**: evaluation runs are labelled with the exact provider and model (SovereignEG/Qwen3.8-27B-FP8); the live demo runs on active keys configured in Streamlit Secrets.
 
