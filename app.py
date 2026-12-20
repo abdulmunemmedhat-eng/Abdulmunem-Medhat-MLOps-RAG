@@ -16,7 +16,6 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 import html
-import json
 import os
 import re
 import threading
@@ -25,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 import streamlit as st
 
 from src.rag import Rag, analyze
-from src.ui import STATE_STYLE, detect_state, sources_line, unique_sources, vector_banner
+from src.ui import STATE_STYLE, detect_state, sources_line, unique_sources
 
 st.set_page_config(page_title="MLOps MENA assistant", page_icon="🤖", layout="centered")
 
@@ -107,15 +106,12 @@ INDEX_FP = _index_fingerprint()
 def get_rag(fingerprint: str = INDEX_FP) -> Rag:
     """The extractive answerer. Its precomputed vectors are tied to one corpus: if the
     corpus was rebuilt without them, BM25 alone still answers instead of the app
-    failing on a stale .npy file. The reason is kept on the object, so the sidebar can
-    say that the answer path is BM25 only instead of letting it happen silently."""
+    failing on a stale .npy file."""
     try:
         return Rag(use_dense=False, use_static_vectors=True)
     except Exception as exc:                      # noqa: BLE001 - never crash the page
         print(f"[warn] static vectors unavailable ({exc}); extractive answers use BM25 only")
-        rag = Rag(use_dense=False, use_static_vectors=False)
-        rag.vector_error = f"{type(exc).__name__}: {exc}"
-        return rag
+        return Rag(use_dense=False, use_static_vectors=False)
 
 
 @st.cache_resource(show_spinner=False)
@@ -145,8 +141,6 @@ AR = {
     "model_down": "مش قادر أوصل للموديل دلوقتي. جرّب تاني بعد شوية، أو اسأل المجتمع مباشرة.",
     "closest": "المصادر",
     "fetching": "بجيب الإجابة من الملف...",
-    "vectors_ok": "فيكتورز مطابقة للكوربس: {chunks} تشنك · {sentences} جملة · {model}",
-    "bm25_why": "ليه؟",
 }
 EN = {
     "clear": "Clear chat",
@@ -391,25 +385,6 @@ with st.sidebar:
     # and it can answer from an old index while the repo says something else
     _rag_info = get_rag(INDEX_FP)
     st.caption(f"index: {len(_rag_info.chunks)} chunks")
-    # A degraded answer path must be visible, not silent: when the committed vectors
-    # do not belong to the committed corpus the extractive path falls back to BM25
-    # alone, and the reader deserves to know that before trusting an answer.
-    _banner = vector_banner(_rag_info)
-    if _banner["state"] == "bm25":
-        st.markdown('<div dir="rtl" style="text-align:right;background:#fdecea;color:#8a1c12;'
-                    'border:1px solid #f5c2c0;border-radius:8px;padding:0.5rem 0.6rem;'
-                    'font-size:0.85rem;margin-bottom:0.5rem">'
-                    + html.escape(_banner["badge"]) + "</div>", unsafe_allow_html=True)
-        with st.expander(AR["bm25_why"]):
-            st.code(_banner["detail"])
-    else:
-        try:
-            _meta = json.loads((Path("data/index/meta.json")).read_text())
-            st.caption(AR["vectors_ok"].format(chunks=_meta.get("chunks", "?"),
-                                               sentences=_meta.get("sentences", "?"),
-                                               model=_meta.get("model", "?")))
-        except (OSError, ValueError):
-            st.caption(_banner["badge"])
     st.markdown('<div dir="rtl" style="text-align:right;color:#4b5563;font-size:0.85rem;'
                 'margin-bottom:0.8rem">' + AR["caption"] + "</div>", unsafe_allow_html=True)
     llm = get_llm(INDEX_FP)

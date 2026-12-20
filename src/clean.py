@@ -129,14 +129,7 @@ def _is_heading(text: str) -> bool:
     if len(t) <= 90 and HEADING_NUMBERED_INLINE.search(t) and "/" in t:
         return True
     # unnumbered sub-headings must be short labels, not sentences
-    if len(t) > 42 or not HEADING_NAMED.match(t):
-        return False
-    # A heading names a section; it does not open a content line. The notes page
-    # writes "PAPER CLUB: #1 KRAG ..." as a note, and read as a heading it turned
-    # every later note (academy, capstone deadline, workshop) into paper-club text.
-    if t.endswith(":") or re.search(r":\s+\S", t):
-        return False
-    return True
+    return len(t) <= 42 and bool(HEADING_NAMED.match(t))
 
 
 def _section_of(heading_text: str) -> tuple[str, str]:
@@ -416,37 +409,15 @@ def drop_outdated(blocks: list[Block], flags: list[dict]) -> list[Block]:
 # ---------------------------------------------------------------------------
 # main build
 # ---------------------------------------------------------------------------
-def build(pdf_path: Path = PDF, dpi: int = 300, max_pages: int | None = None,
-          blocks_cache: Path | None = None) -> dict:
-    """Page blocks -> cleaned records.
-
-    blocks_cache keeps the OCR result of each page on disk: a full rebuild then costs
-    seconds instead of minutes, and a rule change can be re-applied to the same
-    blocks. The cache holds what page_blocks returns, before any cleaning.
-    """
+def build(pdf_path: Path = PDF, dpi: int = 300, max_pages: int | None = None) -> dict:
     OUT.mkdir(exist_ok=True)
     flags: list[dict] = []
     blocks: list[Block] = []
-    if blocks_cache is not None:
-        blocks_cache.mkdir(parents=True, exist_ok=True)
     with pymupdf.open(pdf_path) as doc:
         for i, page in enumerate(doc):
             if max_pages and i >= max_pages:
                 break
-            cached = blocks_cache / f"page{i + 1:02d}.json" if blocks_cache else None
-            if cached is not None and cached.exists():
-                rows = json.loads(cached.read_text())
-                blocks.extend(Block(kind=r["kind"], page=r["page"], text=r["text"],
-                                    pages=r.get("pages") or [r["page"]],
-                                    rows=r.get("rows") or [], y=r.get("y", 0.0))
-                              for r in rows)
-                continue
-            page_blocks_ = page_blocks(page, dpi=dpi)
-            if cached is not None:
-                cached.write_text(json.dumps(
-                    [{"kind": b.kind, "page": b.page, "text": b.text,
-                      "rows": b.rows, "y": b.y} for b in page_blocks_], ensure_ascii=False))
-            blocks.extend(page_blocks_)
+            blocks.extend(page_blocks(page, dpi=dpi))
 
     # 1. furniture (repeated running heads / footers / page numbers)
     seen: dict[str, set] = {}
@@ -506,21 +477,10 @@ def build(pdf_path: Path = PDF, dpi: int = 300, max_pages: int | None = None,
 
     # 5. headings -> sections
     section, section_no = "", ""
-    parent, parent_no = "", ""
     for b in blocks:
         if b.kind == "text" and _is_heading(b.text):
             b.kind = "heading"
-            no, title = _section_of(b.text)
-            if no:
-                parent, parent_no = title, no
-                section, section_no = title, no
-            elif parent:
-                # An unnumbered sub-heading keeps the numbered section it sits in, so
-                # the six leads are not filed under a bare "Founder and directors"
-                # with no section of their own. The page stays the citation.
-                section, section_no = f"{parent} — {title}", parent_no
-            else:
-                section, section_no = title, no
+            section_no, section = _section_of(b.text)
         b.section, b.section_no = section, section_no
 
     # 6. dedup + outdated

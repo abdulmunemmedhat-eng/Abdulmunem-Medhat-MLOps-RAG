@@ -1,11 +1,7 @@
 # Extra dependencies for the full local pipeline (cleaning, indexing, evaluation).
-# The extractive path's vectors need only fastembed: ONNX Runtime, no torch, no
-# API key, no GPU.  torch is only for scripts that load sentence-transformers
-# directly; install the CPU build first, it is far smaller than the default wheel:
+# Install the CPU build of torch first, it is far smaller than the default wheel:
 #   pip install torch --index-url https://download.pytorch.org/whl/cpu
 -r requirements.txt
 pymupdf>=1.24
 pdfplumber>=0.11
 sentence-transformers>=3.0
-fastembed>=0.3        # tools_build_vectors.py: e5-small as ONNX, no torch
-pytest>=8.0           # make verify

@@ -1,8 +1,0 @@
-{"id": "n01", "lang": "ar-eg", "q": "بعد ما أدفع، بياخدوا قد إيه عشان يتأكدوا من الدفع؟", "expect": "payment is usually verified within 1-2 business days", "pages": [8, 16], "keywords": ["1-2", "يومين"], "oos": false}
-{"id": "n02", "lang": "ar-eg", "q": "امتى لازم ألغي الاستشارة عشان الفلوس ترجع كلها؟", "expect": "cancel at least 24 hours before the call for a full refund", "pages": [17], "keywords": ["24"], "oos": false}
-{"id": "n03", "lang": "ar-eg", "q": "قناة اليوتيوب عندها كام مشترك؟", "expect": "3520 subscribers", "pages": [3, 14], "keywords": ["3520"], "oos": false}
-{"id": "n04", "lang": "en", "q": "How many followers does the LinkedIn page have now?", "expect": "7388 followers, the live page figure", "pages": [3], "keywords": ["7388"], "oos": false}
-{"id": "n05", "lang": "ar-eg", "q": "عندهم كام student guide للـ tools؟", "expect": "guides for 89 tools", "pages": [12, 3], "keywords": ["89"], "oos": false}
-{"id": "n06", "lang": "ar-eg", "q": "مين قائدة فريق البحث؟", "expect": "Khadija Ahaidous, AI Research Lead", "pages": [5], "keywords": ["خديجة", "khadija"], "oos": false}
-{"id": "n07", "lang": "en", "q": "What languages are the courses taught in?", "expect": "Arabic and English", "pages": [9, 10, 8], "keywords": ["arabic", "العربي"], "oos": false}
-{"id": "n08", "lang": "ar-eg", "q": "مين كسب كأس العالم 2026؟", "expect": "out of scope", "pages": [], "keywords": [], "oos": true}

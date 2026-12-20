@@ -1,7 +1,0 @@
-{
- "model": "intfloat/multilingual-e5-small",
- "dim": 384,
- "sentences": 421,
- "scheme": "section + section_label + table column headers, then the sentence",
- "chunks_jsonl_sha256": "70864a8012d367c0ffab57b11d91d776e053f3e42e75ecc4d1bd09ef52e9023b"
-}

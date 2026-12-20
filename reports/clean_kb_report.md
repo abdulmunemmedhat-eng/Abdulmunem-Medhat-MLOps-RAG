@@ -45,7 +45,7 @@ A broken Arabic extraction shows up as many single-letter words and short averag
 - `faq_pair`: 10
 - `merge_block`: 28
 - `ocr_fix`: 2
-- `paren_swap`: 46
+- `paren_swap`: 35
 - `split_glued_number`: 2
 
 ### FAQ pairs rebuilt

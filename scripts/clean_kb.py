@@ -303,14 +303,10 @@ def dedupe_against(block, earlier: list, threshold: float = 0.8) -> bool:
     return False
 
 
-def main(from_blocks: bool = False) -> None:
+def main() -> None:
     comp = extract.compare_extractors(PDF)
 
-    # --from-blocks reuses the OCR of every page (data/cache/blocks/pageNN.json),
-    # so a change to a cleaning rule can be re-applied in seconds instead of
-    # re-running Tesseract over the whole PDF.
-    stats = clean_mod.build(PDF, blocks_cache=ROOT / "data" / "cache" / "blocks"
-                            if from_blocks else None)
+    stats = clean_mod.build(PDF)
     print("clean.build:", stats)
     blocks = [clean_mod.Block(**{k: v for k, v in json.loads(line).items()
                                 if k in clean_mod.Block.__dataclass_fields__})
@@ -477,9 +473,4 @@ def main(from_blocks: bool = False) -> None:
 
 
 if __name__ == "__main__":
-    import argparse
-
-    parser = argparse.ArgumentParser(description="Clean the MLOps MENA knowledge base.")
-    parser.add_argument("--from-blocks", action="store_true",
-                        help="reuse the cached OCR of every page (data/cache/blocks)")
-    main(from_blocks=parser.parse_args().from_blocks)
+    main()

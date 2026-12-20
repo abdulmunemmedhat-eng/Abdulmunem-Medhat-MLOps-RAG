@@ -17,25 +17,37 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from src.normalize import fold_arabic, search_form  # noqa: E402
 from src.rag import Rag, analyze  # noqa: E402
 
-try:  # run_set is imported both as a top-level module and as eval.run_set
-    from grade_rules import CHANNEL_HINT, grade_row, keyword_hit, norm  # noqa: E402,F401
-except ImportError:  # pragma: no cover - the package import path
-    from eval.grade_rules import CHANNEL_HINT, grade_row, keyword_hit, norm  # noqa: E402,F401
+CHANNEL_HINT = ["hello@mlopsmena", "discord", "whatsapp", "telegram", "ديسكورد", "واتساب", "تيليجرام"]
+
+
+def norm(text: str) -> str:
+    return search_form(fold_arabic(text)).replace(" ", "")
 
 
 def strict_ok(item: dict, res: dict) -> bool:
     """The base sentence alone carries the fact (the narrowest reading)."""
     parts = res.get("evidence_parts") or [res.get("evidence", "")]
     return bool(parts) and res["page"] in item["pages"] and any(
-        keyword_hit(k, parts[0]) for k in item["keywords"])
+        norm(k) in norm(parts[0]) for k in item["keywords"])
 
 
-def grade(item: dict, res: dict, gold: int = 0) -> tuple[bool, str]:
-    """Pass or fail, with the reason. The rules live in eval/grade_rules.py."""
-    row = grade_row(item, res, gold)
-    return row["pass"], row["why"]
+def grade(item: dict, res: dict) -> tuple[bool, str]:
+    ans = res["answer"]
+    if item["oos"]:
+        ok = res["refused"] and any(h in ans.lower() for h in CHANNEL_HINT)
+        return ok, "refused with community channels" if ok else "did not refuse with channels"
+    if res["refused"]:
+        return False, "refused an in-scope question"
+    page_ok = res["page"] in item["pages"]
+    kw_ok = any(norm(k) in norm(ans) for k in item["keywords"])
+    if page_ok and kw_ok:
+        return True, "citation and content match"
+    if not kw_ok:
+        return False, "answer does not contain the expected fact"
+    return False, f"right fact but cited page {res['page']} (expected {item['pages']})"
 
 
 def main() -> None:

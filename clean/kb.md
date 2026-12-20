@@ -89,7 +89,7 @@ donation program).
 Table merged from 3 sources. Units are not harmonised. "snapshot" rows are older.
 
 
-**Table** (page 3, 4)
+**Table** (page 4)
 | المؤشر | Value | Source & date | notes |
 |---|---|---|---|
 | Engineers in community | 4000+ | homepage Dec 2026 | WhatsApp members = 4000+ (same number?) |
@@ -200,7 +200,9 @@ ep 800 = chapter 2 part 1 (business vs ML objectives) -> Dec 8th
 
 fixed weekly slot?? -> NOT announced publicly. don't promise a time.
 
-PAPER CLUB:
+
+### PAPER CLUB:  
+<sub>page 7</sub>
 
 #1 KRAG (agent builds data pipelines from natural language) - Eng. Omar Abdel
 
@@ -426,7 +428,7 @@ The community publishes open-source learning roadmaps - the homepage paragraph s
 roadmaps" but the roadmaps page lists 8, with 322 free resources in total.
 
 
-**Table** (page 11, 12)
+**Table** (page 12)
 | Roadmap | Level | Time | Phases | Resources |
 |---|---|---|---|---|
 | Classical Machine Learning | Beginner → solid ML foundation | 8 wks, 25-30 hours/week | 11 | 34 |
