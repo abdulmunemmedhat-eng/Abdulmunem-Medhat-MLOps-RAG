@@ -1,0 +1,8 @@
+{"id": "k01", "lang": "ar-eg", "q": "قايدة الجلسات والإرشاد في الفريق مين؟", "expect": "Mariam Qotob, AI Sessions & Mentorship Lead", "pages": [5], "keywords": ["mariam", "مريم"], "oos": false}
+{"id": "k02", "lang": "ar-eg", "q": "كام واحد مسجل في كورس MLOps Practitioner؟", "expect": "54 students enrolled", "pages": [3, 9], "keywords": ["54"], "oos": false}
+{"id": "k03", "lang": "ar-eg", "q": "رودماب Classical Machine Learning بياخد قد إيه؟", "expect": "8 weeks, 25-30 hours/week", "pages": [11], "keywords": ["25-30", "8 wks"], "oos": false}
+{"id": "k04", "lang": "ar-eg", "q": "الورشة الأوفلاين بتاعت أسيوط في أنهي جامعة؟", "expect": "Badr University in Assiut", "pages": [18], "keywords": ["badr"], "oos": false}
+{"id": "k05", "lang": "ar-eg", "q": "تسجيلات السيشنز بتتشال بعد كام ساعة؟", "expect": "the rest are removed 48 hours after they air", "pages": [16], "keywords": ["48"], "oos": false}
+{"id": "k06", "lang": "ar-eg", "q": "مين كسب بطولة الدوري الإنجليزي الموسم اللي فات؟", "expect": "out of scope", "pages": [], "keywords": [], "oos": true}
+{"id": "k07", "lang": "ar-eg", "q": "سعر تذكرة القطار من القاهرة للإسكندرية كام؟", "expect": "out of scope", "pages": [], "keywords": [], "oos": true}
+{"id": "k08", "lang": "ar-eg", "q": "أنهي موبايل أفضل، سامسونج ولا آيفون؟", "expect": "out of scope", "pages": [], "keywords": [], "oos": true}
