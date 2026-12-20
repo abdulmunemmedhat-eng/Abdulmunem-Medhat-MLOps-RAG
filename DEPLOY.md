@@ -65,6 +65,26 @@ Add it at `.github/workflows/keep-warm.yml` through the GitHub web UI (or a toke
 After the first scheduled run, check the **Actions** tab: the run itself is the proof, not a manual
 `curl`.
 
+**That file is not in this repository, and it never was.** The YAML below is what to create in the
+GitHub web UI; it is not a copy of a file you will find in the tree, and nothing in this branch
+tries to add it. Checked on 2026-12-20, from the clone and from GitHub's API:
+
+- `git log --all -- .github` prints nothing, and so does
+  `git log --all --diff-filter=A -- '.github/**'`: no commit has ever added a path under
+  `.github/`, across all 129 commits on all refs (`git rev-list --all --count`).
+- `GET /repos/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/contents/.github` answers **404**.
+- The recursive tree of `main` (`/git/trees/main?recursive=1`) lists **110 entries** with
+  `truncated: false`, and none of them starts with `.github`.
+- `GET /repos/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/actions/workflows` answers
+  `total_count: 0`: GitHub knows no workflow for this repository, which is what the empty
+  **Actions** tab shows.
+
+So "the keep-warm workflow runs every 6 hours" is not a property of this repository, and an
+Actions badge for it would point at a workflow that does not exist. Adding the file is a separate
+change, made by hand with a token that carries the `workflow` scope; the token used for this
+branch is `repo`-scoped, and GitHub refuses a push that creates anything under
+`.github/workflows/` without that scope.
+
 ```yaml
 name: keep-warm
 

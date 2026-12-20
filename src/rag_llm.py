@@ -47,7 +47,17 @@ QUERY_SYNONYMS = {
     "رودماب": "roadmap", "وورك شوب": "workshop", "ورك شوب": "workshop",
     "سيرفر": "server", "سيرفرات": "servers", "كورس": "course", "كورسات": "courses",
     "شهادة": "certificate", "سيشن": "session", "سيشنز": "sessions",
+    # a short Egyptian yes/no question carries almost no index terms of its own:
+    # "فيه كورسات مجانية؟" is three stopwords plus one noun without these.
+    "مجاني": "free", "مجانية": "free", "مجانا": "free", "مجاناً": "free", "ببلاش": "free",
+    "بيغطي": "covers", "محتوى": "content", "بيدرس": "instructor", "بيدرّس": "instructor",
 }
+
+
+def _substantive(text: str) -> bool:
+    """Does this text carry an answer, or only a refusal in other words?"""
+    body = re.sub(r"\[[^\[\]]{2,120}?(?:page|صفحة)\s*\d+\]", " ", text or "")
+    return len(re.sub(r"[^A-Za-z\u0600-\u06FF0-9]", "", body)) >= 40
 
 
 def _expand_query(question: str) -> str:
@@ -487,6 +497,12 @@ class RagLLM:
                                r"no such|not in the knowledge base|does not exist|isn't in the (?:data|knowledge)", re.I)
         UNPUBLISHED = re.compile(r"غير منشور|غير معلن|مش منشور|not (?:yet )?published|not announced|"
                                  r"no specific price|not given in the data", re.I)
+        # The model sometimes writes the answer and then the out-of-scope marker with a
+        # second refusal under it: two replies in one bubble, one of them wrong. Keep
+        # the answer when the text before the marker actually says something.
+        if OUT_OF_SCOPE in text:
+            head, _, tail = text.partition(OUT_OF_SCOPE)
+            text = head.strip() if _substantive(head) else (tail.strip() or head.strip())
         clean = text.replace(OUT_OF_SCOPE, "").strip()
         refused = OUT_OF_SCOPE in text or (bool(NO_ANSWER.search(clean)) and not UNPUBLISHED.search(clean))
         clean, pages = self._map_citations(clean, hits)
@@ -508,6 +524,10 @@ class RagLLM:
                 clean, pages = self._map_citations(detail2["text"].replace(OUT_OF_SCOPE, "").strip(), hits)
                 detail = detail2
         if refused:
+            # One clean refusal, in the question's language, citing the page where the
+            # file itself lists the channels: never a second answer, a repeated
+            # citation, or an empty sources panel under a refusal.
+            clean, pages = self._refusal(question, hits)
             state = "out_of_scope"
         elif UNPUBLISHED.search(clean) and not re.search(r"\d", clean):
             state = "unpublished"
@@ -534,6 +554,24 @@ class RagLLM:
             self._semantic_put(question, vector, key)
         return result
 
+    REFUSAL_AR = ("معرفش، السؤال ده خارج نطاق بيانات MLOps MENA. تقدر تسأل المجتمع على واتساب "
+                  "أو تيليجرام أو ديسكورد، أو تبعت إيميل على hello@mlopsmena.com")
+    REFUSAL_EN = ("I don't know: that is outside the MLOps MENA knowledge base. You can ask the "
+                  "community on WhatsApp, Telegram or Discord, or email hello@mlopsmena.com")
+    CHANNEL_CHUNK = re.compile(r"hello@mlopsmena\.com|discord|whatsapp|t\.me|telegram", re.I)
+
+    def _refusal(self, question: str, hits: list[dict]) -> tuple[str, list[int]]:
+        """The one refusal the reader sees, with the page that lists the channels."""
+        # the contact page that lists the email is the best citation for a refusal
+        ordered = sorted(hits, key=lambda h: (0 if "hello@mlopsmena.com" in h["chunk"]["text"] else 1))
+        chunk = next((h["chunk"] for h in ordered if self.CHANNEL_CHUNK.search(h["chunk"]["text"])), None)
+        if chunk is None and hits:
+            chunk = hits[0]["chunk"]
+        text = self.REFUSAL_AR if self._lang(question) == "ar" else self.REFUSAL_EN
+        if chunk is None:
+            return text, []
+        return f"{text} [{chunk['section']} — page {chunk['page']}]", [chunk["page"]]
+
     def _map_citations(self, text: str, hits: list[dict]) -> tuple[str, list[int]]:
         """[n] -> [section — page N] from metadata; invented numbers are dropped,
         so a wrong page number cannot reach the reader."""
@@ -549,6 +587,10 @@ class RagLLM:
             return ""
 
         mapped = re.sub(r"\[(\d{1,2})\]", repl, text)
+        # the same citation written twice in a row: one is enough
+        mapped = re.sub(r"(\[[^\[\]]{2,120}?—\s*(?:page|صفحة)\s*\d+\])(?:\s*\1)+", r"\1", mapped)
+        mapped = re.sub(r"[ \t]+([.,،؛;])", r"\1", mapped)
+        mapped = re.sub(r"\n{3,}", "\n\n", mapped)
         if not pages and hits:
             top = hits[0]["chunk"]
             pages.append(top["page"])

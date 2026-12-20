@@ -1,0 +1,62 @@
+{
+ "weight_file": "reports/sentence_weights_7.json",
+ "setting": "learned-weight",
+ "sets": {
+  "30": {
+   "baseline": {
+    "pass": 21,
+    "full": 21,
+    "too_long": 1,
+    "mean_evidence_chars": 64.7,
+    "mean_answer_chars": 145.7
+   },
+   "weighted": {
+    "pass": 16,
+    "full": 16,
+    "too_long": 0,
+    "mean_evidence_chars": 47.2,
+    "mean_answer_chars": 130.2
+   },
+   "dropped": [
+    "t02",
+    "t03",
+    "t10",
+    "t11",
+    "t13",
+    "u01",
+    "u03",
+    "u04"
+   ],
+   "gained": [
+    "u02",
+    "u06",
+    "u07"
+   ]
+  },
+  "10": {
+   "baseline": {
+    "pass": 7,
+    "full": 7,
+    "too_long": 0,
+    "mean_evidence_chars": 51.3,
+    "mean_answer_chars": 134
+   },
+   "weighted": {
+    "pass": 4,
+    "full": 4,
+    "too_long": 1,
+    "mean_evidence_chars": 42.2,
+    "mean_answer_chars": 124.2
+   },
+   "dropped": [
+    "x04",
+    "x06",
+    "x07",
+    "x08"
+   ],
+   "gained": [
+    "x09"
+   ]
+  }
+ }
+}
