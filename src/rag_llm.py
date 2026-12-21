@@ -33,7 +33,7 @@ INDEX_DIR = ROOT / "data" / "index"
 # The cache lives under a version directory: bumping it makes every file written by
 # an older build unreachable, which is the only way to retire entries on a host whose
 # filesystem survives a restart (the repo does not track data/cache).
-CACHE_VERSION = "v8"
+CACHE_VERSION = "v9"
 CACHE_DIR = ROOT / "data" / "cache" / "answers" / CACHE_VERSION
 LOG_DIR = ROOT / "data" / "logs"
 OUT_OF_SCOPE = "[OUT_OF_SCOPE]"
@@ -469,7 +469,10 @@ class RagLLM:
             # The embedding that used to run first costs 1-30 s on its own, and a
             # cache hit has nothing else to wait for.
             cached = self._cache_get(key)
-            if cached:
+            # An answer cached by an older build is served without the model, so the
+            # "not published" rule has to be checked here too: otherwise a wrong answer
+            # written before the rule existed outlives the fix that retired it.
+            if cached and not unbacked_unpublished(cached.get("answer", ""), cached.get("hits", [])):
                 cached["cached"] = True
                 return cached
         try:
