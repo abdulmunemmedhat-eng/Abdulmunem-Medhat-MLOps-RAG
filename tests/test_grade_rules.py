@@ -208,3 +208,25 @@ def test_a_synonym_group_matches_in_both_directions():
     assert keyword_hit("outsourcing", "الاستعانة بمصادر خارجية للشركات")
     assert keyword_hit("توظيف", "we do staffing for companies")
     assert not keyword_hit("outsourcing", "we outsource nothing else")
+
+
+def test_a_list_answer_needs_every_item():
+    """One partner of three is not the answer to "who are the partners"."""
+    from eval.grade_rules import keywords_ok
+    item = {"keywords": ["zomra"], "keywords_all": ["zomra", "devisionx", "datacamp"]}
+    assert keywords_ok(item, "The partners are Zomra, DevisionX and DataCamp.") is True
+    assert keywords_ok(item, "The partner is Zomra. No others are listed.") is False
+
+
+def test_a_single_item_question_still_takes_any_keyword():
+    from eval.grade_rules import keywords_ok
+    assert keywords_ok({"keywords": ["89", "tool guides"]}, "There are 89 tool guides.") is True
+
+
+def test_the_recorded_partner_answer_satisfies_the_stricter_rule():
+    """The saved answer named all three, so the recorded PASS stands on its own."""
+    import csv
+    from eval.grade_rules import keywords_ok
+    rows = {r["id"]: r for r in csv.DictReader(open("reports/eval_llm_30.csv"))}
+    item = {"keywords": ["zomra"], "keywords_all": ["zomra", "devisionx", "datacamp"]}
+    assert keywords_ok(item, rows["u07"]["answer"]) is True

@@ -679,6 +679,20 @@ from the answer cache in about 2 s, with no provider call at all.
 - **"When was the community founded?" reads as out of scope, not as unpublished.** The corpus
   carries `Founding year: TODO - ask someone`, so the right answer is "not published". The
   refusal gate answers "outside its scope" instead, with no page. Same family as `z01`.
+- **The page-6 block was dropped as a superseded duplicate.** Page 6 carries `3b. Team (v1 —
+  homepage block, older wording)`, flagged `DUPLICATE?` in the file itself, plus a cookie notice
+  and an `Internal-ish draft` marker. The cleaning pipeline drops it as an outdated duplicate of
+  the CURRENT team table on page 5, so no chunk cites page 6. Its one unique line (six unnamed
+  area leads) is not in the corpus; ask the community if a question needs it.
+- **One question is not deterministic across runs.** `u07` ("who are the partners") is recorded
+  PASS because the saved answer names Zomra, DevisionX and DataCamp, and the stricter
+  all-items rule in `keywords_all` confirms it. A later live run of the same question answered
+  "the partner Zomra. No other specific partners are listed", which is wrong. The corpus and the
+  citation were right; the model omitted two names it had been given. Recorded as variance, not
+  tuned away.
+- **Re-ranking is optional in the brief and is not a cross-encoder.** What exists is sibling
+  expansion inside the same section and a 0.85 down-weight on repeated sections. The brief lists
+  re-ranking as a plus; the retrieval work here went into coverage, not ordering.
 - **OCR residue in the source**: a few short Arabic table cells are still garbled (`شهونر ساعة`, `طالت`) and one founder row keeps reversed parentheses; the text is quoted as it appears in the file.
 - **Which provider produced a number**: evaluation runs are labelled with the exact provider and model (SovereignEG/Qwen3.8-27B-FP8); the live demo runs on active keys configured in Streamlit Secrets.
 

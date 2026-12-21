@@ -205,6 +205,21 @@ def fact_in_expected_page(keyword: str, parts: list[str], pages: list[int],
 LENGTH_FACTOR = 3.0
 
 
+def keywords_ok(item: dict, text: str) -> bool:
+    """Does the answer carry the expected fact?
+
+    Most questions accept any one of their keywords. A question whose expected answer
+    enumerates distinct proper nouns or numbers lists them in `keywords_all`, and then
+    every one of them has to appear: naming one of three partners is not an answer.
+    Only language-neutral items (names, numbers) belong in `keywords_all`, because a
+    correct Arabic answer cannot be expected to repeat an English keyword.
+    """
+    required = item.get("keywords_all")
+    if required:
+        return all(keyword_hit(k, text) for k in required)
+    return any(keyword_hit(k, text) for k in item["keywords"])
+
+
 def gold_chars(item: dict, sentences: list[tuple[str, int]]) -> int:
     """Reference answer length for one question.
 
@@ -279,8 +294,11 @@ def grade_row(item: dict, res: dict, gold: int = 0,
         row["why"] = "refused an in-scope question"
         return row
     page_ok = res.get("page") in item["pages"]
-    fact_ok = any(fact_in_expected_page(k, parts, pages, item["pages"])
-                  for k in item["keywords"])
+    fact_ok = (all(fact_in_expected_page(k, parts, pages, item["pages"])
+                   for k in item["keywords_all"])
+               if item.get("keywords_all") else
+               any(fact_in_expected_page(k, parts, pages, item["pages"])
+                   for k in item["keywords"]))
     # The note ("the source states this in English only") and the citation line
     # are furniture every answer carries; the length rule measures the quoted
     # sentences, which is the part a setting can pad.
@@ -315,8 +333,7 @@ def widened_pass(item: dict, answer: str, cited: list[int], refused: bool) -> bo
         return unpublished_answer_ok(answer, cited, item["pages"])
     if refused:
         return False
-    return (any(keyword_hit(k, answer) for k in item["keywords"])
-            and cites_expected(cited, item["pages"]))
+    return keywords_ok(item, answer) and cites_expected(cited, item["pages"])
 
 
 # ------------------------------------------------------------------ reference pool
