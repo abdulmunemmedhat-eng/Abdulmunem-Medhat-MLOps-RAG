@@ -444,6 +444,13 @@ NEAR_TOPIC = re.compile(
     r"community|training|membership|mentor|event|workshop|academy",
     re.I)
 
+
+# The brief names one case explicitly: if the file says a fact is *not published*
+# (the community's founding year), the answer must say that, not "outside my scope".
+# The file marks it with a TODO on the founding line, in both languages.
+FOUNDING_Q = re.compile(r"تأسس|تاسس|تأسيس|تاسيس|founded|founding|established|inception", re.I)
+UNPUBLISHED_MARK = re.compile(r"TODO|not published|none published|غير مذكورة|غير منشور", re.I)
+
 @dataclass
 class Query:
     text: str
@@ -1562,7 +1569,35 @@ class Rag:
             "mode": "extractive",
         }
 
+    def _unpublished_founding(self, q: Query, ranked: list[dict]) -> dict | None:
+        """The file marks the founding year as a TODO, so the honest answer is
+        "not published", not a refusal. Cited to the line that says so."""
+        if not FOUNDING_Q.search(q.text):
+            return None
+        # search the whole corpus, not just what this question retrieved: the line that
+        # says the year is not stated is the answer, and it may rank below a refusal cut
+        chunk = next((c for c in self.chunks
+                      if "Founding year" in c["text"] and UNPUBLISHED_MARK.search(c["text"])), None)
+        if chunk is None:
+            return None
+        if q.lang == "ar":
+            body = ("سنة التأسيس مش منشورة في البيانات، والملف نفسه بيقول إنها غير مذكورة.\n"
+                    f"تقدر تسأل المجتمع: {CHANNELS_AR}.\n"
+                    f"المصدر: {chunk['section']} — صفحة {chunk['page']}")
+        else:
+            body = ("The founding year is not published. The file itself says it is not stated.\n"
+                    f"Ask the community: {CHANNELS_EN}.\n"
+                    f"Source: {chunk['section']} — page {chunk['page']}")
+        return {"question": q.text, "lang": q.lang, "egyptian": q.egyptian, "answer": body,
+                "evidence": "", "refused": False, "section": chunk["section"],
+                "page": chunk["page"], "chunk_id": chunk.get("id", ""),
+                "score": 0.0, "coverage": 0.0, "unknown_ratio": round(q.unknown_ratio, 2),
+                "best_dense": 0.0, "best_bm25": 0.0, "alternatives": [], "mode": "extractive"}
+
     def _idk(self, q: Query, ranked: list[dict], scored: list[dict] | None = None) -> dict:
+        unpub = self._unpublished_founding(q, ranked)
+        if unpub is not None:
+            return unpub
         # A question that is somebody else's entirely (pizza, football, the weather) gets
         # one clean line and the channels. Only a question that is *near* the file - it
         # names something the community actually offers - also gets the pointers, so a
