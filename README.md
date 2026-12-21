@@ -640,6 +640,9 @@ from the answer cache in about 2 s, with no provider call at all.
   permission and requires quiz and certificate work to be your own sits in a chunk whose
   section label reads `12. Policies - Refunds` and whose text is English, so an Egyptian-Arabic
   question never retrieves it. The paragraph is in the corpus; retrieval does not reach it.
+  The same mislabelled chunk causes a third symptom: asked about refunds, the model pulls
+  the conduct text in and opens the refund answer with a sentence about the dashboard and
+  AI-generated work. One cause, three symptoms, one fix.
   The sealed run was taken on `ee96fe3` (the build merged at `de9e0fb`), before the
   "not published" guard was tightened in `eb46a9c` and `4fa8aed`. The six questions are
   closed and will not be re-run, so 4/6 is the number for that build, not for the current

@@ -603,7 +603,10 @@ class RagLLM:
             # One clean refusal, in the question's language, citing the page where the
             # file itself lists the channels: never a second answer, a repeated
             # citation, or an empty sources panel under a refusal.
-            clean, pages = self._refusal(question, hits)
+            # the refusal's shape follows what the reader actually asked, not the
+            # standalone rewrite of it: a foreign question must not inherit the
+            # previous question's suggestions
+            clean, pages = self._refusal(asked, hits)
             state = "out_of_scope"
         elif UNPUBLISHED.search(clean) and not re.search(r"\d", clean):
             state = "unpublished"

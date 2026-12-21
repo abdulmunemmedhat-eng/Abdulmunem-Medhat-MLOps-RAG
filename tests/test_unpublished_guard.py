@@ -73,3 +73,28 @@ def test_a_normal_answer_is_left_alone():
 
 def test_no_hits_is_unbacked():
     assert unbacked_unpublished(NOT_PUBLISHED, [], "سنة تأسيس المجتمع؟") is True
+
+
+# ---------------------------------------------------------------- refusal shape
+def _rag():
+    import json as _json
+    from src.rag_llm import RagLLM
+    rag = object.__new__(RagLLM)
+
+    class _P:
+        name = "sovereigneg"
+        chat_model = "test-model"
+    rag.provider = _P()
+    return rag
+
+
+def test_a_foreign_question_gets_one_line_and_the_channels():
+    """«بتعملوا بيتزا؟» must not inherit the suggestions a near-topic question gets."""
+    text, pages = _rag()._refusal("بتعملوا بيتزا؟", [])
+    assert "كورسات مجانية" not in text and "رودمابات" not in text
+    assert "hello@mlopsmena.com" in text
+
+
+def test_a_near_topic_question_still_gets_the_pointers():
+    text, _ = _rag()._refusal("لو عايز أتطوع في المجتمع، أعمل إيه؟", [])
+    assert "كورسات مجانية" in text

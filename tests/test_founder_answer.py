@@ -76,3 +76,12 @@ def test_a_founder_question_about_something_else_is_not_answered():
 def test_the_community_founder_still_works():
     for q in ["مين مؤسسة المجتمع؟", "who founded the community?"]:
         assert _rag()._founder_answer(q) is not None, q
+
+
+def test_founder_rule_on_other_organisations():
+    """The scope check, asked both ways."""
+    rag = _rag()
+    for q in ["مين مؤسس جوجل؟", "مين مؤسس تسلا؟", "مين صاحب الشركة؟"]:
+        assert rag._founder_answer(q) is None, q
+    for q in ["مين اللي أسس المجتمع؟", "who founded MLOps MENA?"]:
+        assert rag._founder_answer(q) is not None, q
