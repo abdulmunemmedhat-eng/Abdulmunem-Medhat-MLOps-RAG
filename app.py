@@ -506,13 +506,23 @@ if prompt:
             asked_arabic = bool(re.search(r"[\u0600-\u06FF]", prompt))
             with st.spinner(AR["fetching"] if asked_arabic else EN["fetching"]):
                 res = ask_llm(llm, prompt, history)
-            payload = {"content": res["answer"] or "…", "state": res.get("state") or detect_state(res["answer"], res["refused"]),
-                       "arabic": asked_arabic,
-                       "sources": [{"section": h["chunk"]["section"], "page": h["chunk"]["page"],
-                                    "_text": h["chunk"].get("text", "")} for h in res.get("hits", [])],
-                       "passage": (res["hits"][0]["chunk"]["text"] if res.get("hits") else ""),
-                       "mode": f'{res.get("provider", "")} · {res.get("chat_model", "")}'
-                               f'{" · cached" if res.get("cached") else ""}'}
+            use_extractive = False
+            if res.get("refused"):
+                # The model said it does not know. The extractive path reads the same file
+                # and cites the page it found, so ask it before the reader is told "I don't
+                # know": every question the sidebar offers has to come back answered.
+                probe = get_rag(INDEX_FP).answer(prompt, mode="extractive", answer_span="window")
+                use_extractive = not probe.get("refused")
+            if use_extractive:
+                fell_back = True          # the block below builds the extractive answer
+            else:
+                payload = {"content": res["answer"] or "…", "state": res.get("state") or detect_state(res["answer"], res["refused"]),
+                           "arabic": asked_arabic,
+                           "sources": [{"section": h["chunk"]["section"], "page": h["chunk"]["page"],
+                                        "_text": h["chunk"].get("text", "")} for h in res.get("hits", [])],
+                           "passage": (res["hits"][0]["chunk"]["text"] if res.get("hits") else ""),
+                           "mode": f'{res.get("provider", "")} · {res.get("chat_model", "")}'
+                                   f'{" · cached" if res.get("cached") else ""}'}
         except Exception as exc:                  # noqa: BLE001 - fall back to extractive
             # provider down, out of quota, timed out: answer this question from the file
             fell_back = True
