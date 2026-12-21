@@ -640,7 +640,11 @@ from the answer cache in about 2 s, with no provider call at all.
   permission and requires quiz and certificate work to be your own sits in a chunk whose
   section label reads `12. Policies - Refunds` and whose text is English, so an Egyptian-Arabic
   question never retrieves it. The paragraph is in the corpus; retrieval does not reach it.
-  The chunker fix is deferred to a separate pass, measured on six new questions. Until
+  The sealed run was taken on `ee96fe3` (the build merged at `de9e0fb`), before the
+  "not published" guard was tightened in `eb46a9c` and `4fa8aed`. The six questions are
+  closed and will not be re-run, so 4/6 is the number for that build, not for the current
+  one: what the guard changed is the wording of a wrong answer, not how many questions the
+  retriever can reach. The chunker fix is deferred to a separate pass, measured on six new questions. Until
   then the app answers those two questions with the ordinary refusal («معرفش»), not with
   "not published": the tests in `tests/test_unpublished_guard.py` lock that in and say so
   in their own docstring, so nobody reads it as the intended behaviour.
