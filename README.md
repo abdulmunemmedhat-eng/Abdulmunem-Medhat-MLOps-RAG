@@ -1,6 +1,6 @@
 # MLOps MENA RAG Assistant — no-LLM branch (bonus)
 
-The same corpus and chunks as `main`, with a different retrieval stack (lexical BM25F + char n-gram + static sentence vectors, where `main` runs FAISS dense + BM25F) and **no language model**: the answer is the best
+The same source document as `main`, on the **48-chunk index this branch ships** (`clean/chunks.jsonl`, 48 rows). `main` may be ahead of it: if its chunking has changed since, the two branches are no longer on the same chunk count, and the numbers below were measured on 48 chunks. The retrieval stack differs too (lexical BM25F + char n-gram + static sentence vectors, where `main` runs FAISS dense + BM25F) and **no language model**: the answer is the best
 sentence from the best passage, quoted with its section and page. No API key, no model
 download, no cost. This branch is the comparison baseline for the LLM version.
 
@@ -47,7 +47,7 @@ Streamlit Community Cloud, branch `no-llm`, `app.py`. Nothing secret is needed.
 
 ## Comparison with the LLM branch (`main`)
 
-Same corpus, same chunks, same questions; the only difference is how the answer is produced.
+Same source document and the same questions; the chunk count is the one this branch ships, 48. If `main` has moved to a different chunking, read the two columns as two builds of the same document, not as one build with a switch.
 
 | set | no-LLM (this branch) | LLM (`main`) |
 |---|---|---|
