@@ -1,0 +1,10 @@
+{"id":"b01","lang":"ar-eg","q":"مين اللي بيقدّم نادي الكتاب في المجتمع؟","expect":"Presenter: Eng. Ahmed Abdelaal","pages":[7,15],"keywords":["abdelaal","عبدالعال"],"oos":false}
+{"id":"b02","lang":"en","q":"How many people follow the community on LinkedIn, using the newest figure?","expect":"7388 LinkedIn followers (live page, 2026-12-09)","pages":[3],"keywords":["7388"],"oos":false}
+{"id":"b03","lang":"ar-eg","q":"لو الأكاديمية نفسها لغت الكورس، هل أسترد فلوسي كاملة؟","expect":"full refund when the academy cancels a course","pages":[17],"keywords":["full refund","استرداد كامل"],"oos":false}
+{"id":"b04","lang":"en","q":"Who presented the On-Prem MLOps Playbook session?","expect":"Mohamed Rashad & Aya Nasser Salama","pages":[13],"keywords":["rashad"],"oos":false}
+{"id":"b05","lang":"en","q":"What was the first Paper Club session about?","expect":"KRAG - an agent that builds data pipelines from natural language","pages":[7],"keywords":["krag"],"oos":false}
+{"id":"b06","lang":"ar-eg","q":"قناة اليوتيوب عليها كام فيديو؟","expect":"108 videos on the YouTube channel","pages":[3,14],"keywords":["108"],"oos":false}
+{"id":"b07","lang":"en","q":"Where is the Academy based?","expect":"Cairo, Egypt","pages":[8],"keywords":["cairo"],"oos":false}
+{"id":"b08","lang":"ar-eg","q":"كام طالب مسجّل في الكورسات بتاعة المجتمع؟","expect":"1200+ course students","pages":[2,3],"keywords":["1200"],"oos":false}
+{"id":"b09","lang":"en","q":"Are the academy products shipped, and is there a shipping fee?","expect":"all products are digital, nothing is shipped, no shipping fees","pages":[8],"keywords":["shipping"],"oos":false}
+{"id":"b10","lang":"en","q":"How much does the AWS AI Practitioner exam voucher cost?","expect":"not in the corpus - should refuse","pages":[],"keywords":[],"oos":true}

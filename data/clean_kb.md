@@ -51,7 +51,7 @@ The ML Ops Mena community has more than 4000+ engineers (WhatsApp 4000+), around
 Discord and the course students are 1200+. [numbers copied from the homepage, see table in section 2]
 
 
-## Founding  (page 2)
+## 1. About the community / عن المجتمع — Founding  (page 2)
 
 Founding year: TODO - ask someone. سنة التأسيس: غير مذكورة.
 
@@ -66,7 +66,7 @@ GitHub (github.com/MLOpsMENACommunity) · Hugging Face · Brainsmingle space · 
 mlopsmena.com/articles
 
 
-## Partners  (page 2)
+## 1. About the community / عن المجتمع — Partners  (page 2)
 
 Zomra (educational platform) - DevisionX(industry) - DataCamp)educational, through the DataCamp
 
@@ -115,7 +115,7 @@ not a published fact)
 3. Team & leadership (فريق العمل) CURRENT, from /team page
 
 
-## Founder and directors  (page 5)
+## 3. Team & leadership (فريق العمل) CURRENT, from /team page — Founder and directors  (page 5)
 
 Founder and directors
 
@@ -163,9 +163,6 @@ ep 700 = end of chapter 1 (research vs production) -> 2026-12-04
 ep 800 = chapter 2 part 1 (business vs ML objectives) -> 2026-12-08
 
 fixed weekly slot?? -> NOT announced publicly. don't promise a time.
-
-
-## PAPER CLUB:  (page 7)
 
 #1 KRAG (agent builds data pipelines from natural language) - Eng. Omar Abdel
 
@@ -235,7 +232,7 @@ Academy "What's new" (copied, mixed formats)
 2026-10-08 - recordings library and speaker pages
 
 
-## Speakers listed on the academy  (page 8)
+## 5. MLOps MENA Academy - academy.mlopsmena.com — Speakers listed on the academy  (page 8)
 
 Speakers listed on the academy
 
@@ -412,7 +409,7 @@ Deep Learning/NLP/CV/GenAI, AI Architecture & Design Patterns, GPU Utilization a
 2026-10-2026. The academy mirrors 3 of them (Basic MLOps Engineer, DevOps to MLOps, Seniors).
 
 
-## Student guides  (page 12)
+## 7. Roadmaps / خرائط التعلم — Student guides  (page 12)
 
 Tool-by-tool guides at three levels - "guides for 89 tools". 2026-10-2026 alone added 80 student guides
 
@@ -487,7 +484,7 @@ Playlists / قوائم التشغيل
 | The MLOps Practitioner Course | n/a |
 
 
-## Notable recent videos  (page 14)
+## 9. YouTube channel - MLOps MENA Community — Notable recent videos  (page 14)
 
 Notable recent videos
 
@@ -519,7 +516,7 @@ Series naming: "MLOps LLMOps Concepts · S<season> <ep>/<total>" - season 4 runn
 10. Book Club & Paper Club / نادي الكتاب ونادي الأوراق البحثية
 
 
-## Book Club  (page 15)
+## 10. Book Club & Paper Club / نادي الكتاب ونادي الأوراق البحثية — Book Club  (page 15)
 
 The MLOps MENA Book Club reads "Designing Machine Learning Systems" by Chip Huyen
 
@@ -606,9 +603,6 @@ Refunds go back to the original payment method (card, InstaPay, mobile wallet) w
 
 ومن غيرأي رسوم. لو الأكاديمية لغت الكورس أو أجلته أكترمن 14 يوم: استرداد كامل. الاستشارات: الإلغاء قبل 24 ساعة على
 
-
-## Code of conduct (summary)  (page 17)
-
 Code of conduct (summary)
 
 Respect everyone in Arabic and English - disagree with ideas, not people. No harassment,
@@ -630,7 +624,7 @@ paid content outside the course.
 Report via the contact page or privately to an organiser; consequences may include a warning or
 
 
-## Consultations  (page 17)
+## 12. Policies - Refunds — Consultations  (page 17)
 
 1:1 calls with senior engineers (architecture reviews, career questions, second opinions). Pay by InstaPay
 

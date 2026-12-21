@@ -124,7 +124,7 @@
 {"action": "drop_outdated_row", "page": 3, "reason": "the source marks this figure as an older snapshot", "text": "YouTube subscribers | 1000 | homepage (snapshot, older) | OUTDATED?"}
 {"action": "flag_outdated", "page": 6, "section": "3b. Team (v1 - homepage block, older wording)", "reason": "the source labels this block an older copy", "text": "3b. Team (v1 - homepage block, older wording)"}
 {"action": "flag_outdated", "page": 6, "section": "3b. Team (v1 - homepage block, older wording)", "reason": "the source labels this block a possible duplicate", "text": "DUPLICATE? Aya Nasser Salama - Founder: Senior MLOps and LLMOps engineer. · Basem Abu Saif"}
-{"action": "flag_outdated", "page": 7, "section": "PAPER CLUB:", "reason": "the source says the homepage figure is stale", "text": "homepage still says YT 1000 subs -> channel is 3520. homepage stat is stale."}
+{"action": "flag_outdated", "page": 7, "section": "4. Notes - content sync (compiled notes, format: action items)", "reason": "the source says the homepage figure is stale", "text": "homepage still says YT 1000 subs -> channel is 3520. homepage stat is stale."}
 {"action": "flag_duplicate", "page": 10, "reason": "the source labels this block a duplicate paste", "text": "6. Courses (DUPLICATE paste - from the Arabic page?)"}
 {"action": "flag_outdated", "page": 13, "section": "8. Live sessions", "reason": "the source labels this block ARCHIVED", "text": "ARCHIVED \"Upcoming sessions\" - schedule as published in August 2026 (last edited"}
 {"action": "flag_duplicate", "page": 17, "reason": "the source labels this block a re-paste", "text": "12. Policies - Refunds (pasted again from Arabic page)"}

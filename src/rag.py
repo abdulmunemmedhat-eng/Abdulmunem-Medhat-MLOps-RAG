@@ -22,6 +22,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import llm
+from .chunk import glue_cut_lines
+from .junkfilter import junk_reason
 from .normalize import search_form
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -37,13 +39,47 @@ very just also there here their our your his her them us me my your""".split())
 # fillers.  They carry no content, so they must never count as "unknown words"
 # when deciding whether a question is inside the corpus.
 EGY_FUNCTION = set("""هتكون هيكون تكون يكون كانت كان هيفضل بتفضل بيفضل عايز عاوز عايزه اقدر أقدر ينفع ممكن
-بيقروا بيقرا بياخد بتاخد بيقدم بتقدم بيدير بتدير بيعمل بتعمل بيتكلم بتتكلم هرجع ارجع رجع رجعت فلوسي فلوس
+بيقروا بيقرا بياخد بتاخد بيقدم بتقدم بيدير بتدير بيعمل بتعمل بيتكلم بتتكلم هرجع ارجع رجع رجعت
 حاجة حاجات كده كدا برضو كمان بس لسه خلاص تاني أوي قوي جدا اوي عندهم عندنا عندك عندكو بتاع بتاعة بتاعهم
 اسمه اسمها معايا معاه معاهم منها منه عليه عليها فيها فيه ليه ليه يعني عشان علشان مش متبقى قد ايه قدإيه
 بقى بقي شوف قول قولي وريني خلي خليني نفس نفسي لوما لولا""".split())
 AR_STOP = set("""في من على عن الى إلى مع هذا هذه ذلك تلك التي الذي هو هي هم ان أن إن ما لا لم لن قد كل بعض غير بين او أو و ثم
 كان كانت يكون تكون هل ماذا كيف لماذا متى اين أين كم اي أي ده دي دا الي اللي يعني ممكن فيه فين ايه إيه مين ازاي إزاي بكام كام ليه
 عايز عاوز عندكم عندنا بتاع بتاعة بتاعه علي الي اللي نفس دا ده دي""".split())
+
+
+# The stop lists above are written in ordinary Arabic spelling, but every token
+# that reaches them has been through search_form() (ى→ي, ة→ه, أ→ا).  A word
+# spelled only the ordinary way therefore never met its own token: «امتى» sat in
+# AR_STOP while the token was «امتي», so the word survived the filter and was
+# then counted as content the corpus had never seen.  Both lists are folded once,
+# through the same function the tokens go through, and the folded forms are what
+# the filter compares.
+def _search_forms(words) -> set[str]:
+    """Every spelling of each word, as search_form() writes it."""
+    out: set[str] = set()
+    for w in words:
+        out |= set(search_form(w).split())
+    return out
+
+
+STOP = _search_forms(STOP)
+AR_STOP = _search_forms(AR_STOP)
+EGY_FUNCTION = _search_forms(EGY_FUNCTION)
+
+# «فلوس»/«فلوسي» were in the list above and are not function words: the money
+# is what the question asks about ("الفلوس بترجع في كام يوم؟"), and the lexicon
+# already maps it to refund/payment.  Read as a filler it was dropped from the
+# content words, and t03 lost the only word that says what it is about.
+#
+# Colloquial function words that were being counted as content: the pronouns,
+# the auxiliaries, the question words and the fillers an Egyptian question is
+# built from.  «لازم» «كلها» «أنا» «بأي» «منين» «ده» are the six that named it.
+EGY_FUNCTION |= _search_forms("""لازم كلها كله كلهم كلنا انا احنا انت انتي انتم باي منين ده دي دول
+كده كدا برضه بردك يعني عشان علشان ينفع محتاج خلاص تاني قوي شويه حالا
+عند عندي عندك عندنا عندهم عندكو معايا معاه معاهم فيه فيها منه منها عليه عليها ليه ليش
+امتي فين ازاي مين كام بكام قد قدإيه يبقى خلي خليني طيب ولا لأ ايوه نفس بتاع بتوع
+كمان بقى ايه إيه""".split())
 
 
 # ---------------------------------------------------------------- query side
@@ -116,6 +152,24 @@ SYNONYMS = {
     "مدرب": ["instructor"], "بيدرب": ["instructor"],
     "كاتب": ["author"], "كاتبه": ["author"], "مؤلف": ["author"],
     "بيقروه": ["reads", "book"], "بيقرا": ["reads"],
+    "الغي": ["cancel", "cancellation", "refund"], "الغيت": ["cancel", "refund"],
+    "بتتدرس": ["teach", "taught", "language"], "بيتدرس": ["teach"],
+    "بتدرس": ["teach"], "بيدرسو": ["teach"], "بيدرسوا": ["teach"],
+    "بتتعلم": ["learning", "learn"], "بيتعلم": ["learning", "learn"],
+    "بيدفع": ["payment", "pay"], "بتدفع": ["payment", "pay"],
+    "بتاخد": ["take", "duration"], "بياخد": ["take", "duration"],
+    "بتتدفع": ["payment", "pay"], "بيتدفع": ["payment", "pay"],
+    "تتدفع": ["payment", "pay"], "بندفع": ["payment", "pay"],
+    "ميعاد": ["deadline", "date", "schedule"], "الميعاد": ["deadline", "date"],
+    "مواعيد": ["schedule", "dates"], "كابستون": ["capstone"],
+    "تسليم": ["submission", "submit", "deadline"], "التسليم": ["submission", "deadline"],
+    "كويز": ["quiz"], "الكويز": ["quiz"], "امتحان": ["exam", "quiz"],
+    "سيشنز": ["sessions"], "سيشن": ["session"],
+    "بتاخدوا": ["take", "duration"], "بياخدوا": ["take", "duration"],
+    "بترجع": ["refund", "return"], "ترجع": ["refund", "return"],
+    "بتترجع": ["refund"], "بيسجل": ["enroll", "register"], "بتسجل": ["enroll", "register"],
+    "بتحصل": ["get", "obtain"], "بتطلع": ["issued", "issue"], "بيطلع": ["issued", "issue"],
+    "الشهاده": ["certificate"], "شهاده": ["certificate"],
     "بداية": ["start"], "نهاية": ["end"], "بعدين": ["after"],
     "تتخزن": ["stored", "drive", "folder"], "بتتخزن": ["stored", "drive"],
     "تخزين": ["storage", "drive", "folder"], "مخزن": ["stored", "archive"],
@@ -201,12 +255,112 @@ LEXICON = _fold_keys(LEXICON)
 EN_TO_AR = _fold_keys(EN_TO_AR)
 
 # adverbs and fillers that carry no content for retrieval
-EGY_FUNCTION |= {"دلوقتي", "دلوقتى", "كمان", "برضو", "بس", "خلاص", "أوي", "اوي"}
-EGY_FILLER = {"ولا", "لأ", "لا", "دلوقتي", "دلوقتى", "كمان", "برضو", "خلاص", "أوي", "اوي",
-              "جدا", "قوي", "يعني", "بس", "لسه", "تاني", "كده", "كدا", "قد", "ايه"}
+EGY_FUNCTION |= _search_forms({"دلوقتي", "دلوقتى", "كمان", "برضو", "بس", "خلاص", "أوي", "اوي"})
+EGY_FILLER = _search_forms({"ولا", "لأ", "لا", "دلوقتي", "دلوقتى", "كمان", "برضو", "خلاص", "أوي",
+                            "اوي", "جدا", "قوي", "يعني", "بس", "لسه", "تاني", "كده", "كدا",
+                            "قد", "ايه"})
 
 
 NAME_RE = re.compile(r"\b[A-Z][a-z]{2,}\s+[A-Z][a-z]{2,}")
+
+
+# A capitalised word that is not the sentence's first word, or an honorific with a
+# name after it: the two shapes a proper name takes in this corpus (English and
+# the "Eng. Sameh Amin" / "م. آية ناصر سلامة" form).  Arabic names carry no case,
+# so outside the honorific form they are not detected, and the feature stays 0.
+PROPER_RE = re.compile(r"(?:\b(?:Eng|Dr|Mr|Ms|Prof)\.?\s+[A-Z\u0600-\u06FF]|[مأد]\.\s*[\u0600-\u06FF])")
+DIGIT_RE = re.compile(r"[0-9\u0660-\u0669]")
+WEIGHT_FEATURES = ("bm25", "sim", "num", "name", "row", "qcov", "hpos")
+
+# A section whose heading is repeated inside every one of its own sentences says
+# nothing about position, so its heading distance is held at this midpoint.
+HEADING_NEUTRAL = 0.5
+
+
+def question_coverage(terms: list[str], text: str) -> float:
+    """Share of the question's content words that the sentence actually carries.
+
+    A ratio, not a count: two sentences that both hold one of the question's
+    words are equal on it however long they are, so the count cannot come back
+    as "the sentence that repeats more words wins" - the failure the two-sentence
+    answer set was measuring.  The words are the ones `analyze` keeps, so the
+    interrogatives, the function words and the Egyptian fillers are already out,
+    and both sides are compared in the folded form the grader matches in, so an
+    Arabic question and an English sentence meet on the same word.
+    """
+    words = {t for t in terms if t}
+    if not words:
+        return 0.0
+    toks = set(tokenize(text))
+    return sum(1 for w in words if w in toks) / len(words)
+
+
+def heading_positions(sents: list[dict], chunk_sents: dict[int, list[int]]) -> list[float]:
+    """Where a sentence sits relative to the heading of its own section, in [0, 1].
+
+    1.0 for the sentence the heading introduces, falling to 0.0 for the last
+    sentence of the section.  The heading is never pasted onto the sentence text:
+    that is what broke the context experiment, because the section's own words
+    are exactly what a question about the section asks for, and every sentence in
+    the section would then carry them.  This measures distance only.
+
+    A section whose heading is repeated inside every one of its own sentences
+    (a table that restates its title in each row) carries no positional signal at
+    all, so the whole section is held at HEADING_NEUTRAL instead of being ranked
+    by a position that means nothing there.
+    """
+    out = [HEADING_NEUTRAL] * len(sents)
+    for ids in chunk_sents.values():
+        if not ids:
+            continue
+        head = set(tokenize(sents[ids[0]]["chunk"]["section"]))
+        repeated = bool(head) and all(
+            head <= set(tokenize(sents[i]["text"])) for i in ids)
+        n = len(ids)
+        for pos, i in enumerate(ids):
+            if repeated:
+                out[i] = HEADING_NEUTRAL
+            elif n == 1:
+                out[i] = 1.0
+            else:
+                out[i] = 1.0 - pos / (n - 1)
+    return out
+
+
+def sentence_features(text: str, bm25: float, sim: float,
+                      qcov: float = 0.0, hpos: float = HEADING_NEUTRAL) -> dict[str, float]:
+    """The seven features a candidate sentence is ordered by, and nothing else.
+
+    bm25  the sentence-level BM25 score for the question's terms
+    sim   cosine similarity of the sentence vector and the query vector
+    num   1 when the line carries a digit (a price, a count, a date)
+    name  1 when the line carries a proper name (see PROPER_RE, has_person)
+    row   1 when the line is a table row (two or more pipes)
+    qcov  share of the question's content words this sentence carries (0..1)
+    hpos  where the sentence sits under its section heading (1 near, 0 far)
+
+    Sentence length is deliberately not one of them.
+    """
+    first, _, rest = text.partition(" ")
+    capitalised = bool(re.search(r"\b[A-Z][a-z]{2,}", rest))
+    return {
+        "bm25": float(bm25),
+        "sim": float(sim),
+        "num": 1.0 if DIGIT_RE.search(text) else 0.0,
+        "name": 1.0 if (PROPER_RE.search(text) or has_person(text) or capitalised) else 0.0,
+        "row": 1.0 if text.count("|") >= 2 else 0.0,
+        "qcov": float(qcov),
+        "hpos": float(hpos),
+    }
+
+
+def weighted_score(feats: dict[str, float], weight: dict) -> float:
+    """A linear score over the standardised features of the weight file."""
+    total = float(weight.get("intercept", 0.0))
+    for name, mean, std, coef in zip(WEIGHT_FEATURES, weight["mean"], weight["std"],
+                                     weight["coef"]):
+        total += float(coef) * (feats[name] - float(mean)) / (float(std) or 1.0)
+    return total
 
 
 def has_person(text: str) -> bool:
@@ -244,6 +398,11 @@ def question_kinds(text: str) -> list[str]:
 # Refusal thresholds.  Chosen from the score spread of the dev set only:
 # every in-scope dev question has best_dense >= 0.80, the out-of-scope ones 0.78-0.84
 # but with content words the corpus has never seen.
+#
+# DENSE_FLOOR, UNKNOWN_CEIL and BM25_SOFT are what `Rag.refusal_signals` reads.
+# BM25_FLOOR and DENSE_SOFT are the two numbers the old second and third
+# conditions were cut from; they stay here as the recorded calibration and
+# nothing reads them now (see refusal_signals for why those conditions went).
 DENSE_FLOOR = 0.80
 BM25_FLOOR = 3.0
 DENSE_SOFT = 0.855
@@ -267,6 +426,30 @@ CHANNELS_AR = ("واتساب وتيليجرام وديسكورد (كل القن�
                "أو راسلهم على hello@mlopsmena.com")
 CHANNELS_EN = ("the community channels (WhatsApp, Telegram, Discord) or hello@mlopsmena.com")
 
+# Offered on every refusal: grounded pointers a reader can act on, so a question the
+# file cannot answer still gets something useful instead of a dead end.
+ALSO_AR = ("بس اللي عندي وممكن يفيدك: كورسات مجانية (صفحة 9)، ورودمابات تعلّم مجانية "
+           "(صفحة 11)، ومنتورينج فردي مجاني للأعضاء (صفحة 17).")
+ALSO_EN = ("What I do have: free courses (page 9), free learning roadmaps (page 11), "
+           "and free one-to-one mentorship for community members (page 17).")
+
+
+# The words that make a refused question *near* the file rather than foreign to it:
+# somebody asking about a scholarship, a course, a certificate or a price is asking
+# about what the community offers, so a refusal can still point somewhere useful.
+NEAR_TOPIC = re.compile(
+    r"منح|كورس|كورسات|دور[ةه]|شهاد|فلوس|سعر|أسعار|اسعار|دفع|استشار|رودماب|مسار|"
+    r"مجتمع|تدريب|عضو|عضوي|تطوع|فعاليات|ورش|مدرس|مدرب|"
+    r"scholarship|grant|course|certificat|refund|price|payment|pay\b|roadmap|"
+    r"community|training|membership|mentor|event|workshop|academy",
+    re.I)
+
+
+# The brief names one case explicitly: if the file says a fact is *not published*
+# (the community's founding year), the answer must say that, not "outside my scope".
+# The file marks it with a TODO on the founding line, in both languages.
+FOUNDING_Q = re.compile(r"تأسس|تاسس|تأسيس|تاسيس|founded|founding|established|inception", re.I)
+UNPUBLISHED_MARK = re.compile(r"TODO|not published|none published|غير مذكورة|غير منشور", re.I)
 
 @dataclass
 class Query:
@@ -285,10 +468,23 @@ class Query:
     kinds: list[str] = field(default_factory=list)
 
 
+def is_function_word(token: str) -> bool:
+    """A word that carries the shape of the question, not its subject.
+
+    The token is compared in its search form and again without its Arabic prefix:
+    «وعايز» is «و» + «عايز», and «عايز» is a function word, so the whole token is
+    one too.  Before this the prefixed form survived the filter, was expanded
+    into a content group and counted as a word the corpus had never seen.
+    """
+    if token in STOP or token in AR_STOP or token in EGY_FUNCTION or token in EGY_FILLER:
+        return True
+    base = strip_ar_prefix(token)
+    return base != token and is_function_word(base)
+
+
 def analyze(question: str) -> Query:
     norm = search_form(question)
-    tokens = [t for t in norm.split()
-              if t not in STOP and t not in AR_STOP and t not in EGY_FILLER]
+    tokens = [t for t in norm.split() if not is_function_word(t)]
     arabic = bool(re.search(r"[\u0600-\u06FF]", question))
     lang = "ar" if arabic else "en"
     egyptian = arabic and any(w in EGYPTIAN for w in norm.split())
@@ -342,16 +538,47 @@ def analyze(question: str) -> Query:
 AR_SUFFIXES = (("ين", 3), ("ون", 3), ("ات", 4))
 
 
+# Irregular English verbs, mapped to the form the corpus uses: a question asks
+# what is "taught" and the sentence says "teach", so without this the word is a
+# stranger to the vocabulary and counts against the question.
+IRREGULAR = {
+    "taught": "teach",
+    "held": "hold", "led": "lead", "built": "build", "sent": "send",
+    "went": "go", "gone": "go", "done": "do", "wrote": "write", "written": "write",
+    "spoke": "speak", "spoken": "speak", "ran": "run", "began": "begin",
+    "begun": "begin", "found": "find", "got": "get", "gotten": "get",
+    "knew": "know", "known": "know", "saw": "see", "seen": "see",
+    "said": "say", "told": "tell", "thought": "think", "brought": "bring",
+    "bought": "buy", "chose": "choose", "chosen": "choose", "drove": "drive",
+    "driven": "drive", "ate": "eat", "eaten": "eat", "felt": "feel",
+    "kept": "keep", "lost": "lose", "met": "meet", "sold": "sell",
+    "spent": "spend", "stood": "stand", "took": "take", "taken": "take",
+    "wore": "wear", "worn": "wear", "won": "win",
+}
+
+
 def stem(token: str) -> str:
     """Crude suffix stripping so 'founded' matches 'founder' (EN) and light Arabic folding.
 
     Arabic plurals matter as much: 'متاحين' has to match 'متاح', or a sentence
     that answers the question is invisible to it.
+
+    -es is stripped only where English actually has that suffix: after ss, x, z,
+    ch or sh.  Stripping it everywhere invented a word - 'languages' became
+    'languag', which the corpus has never contained, so a plain question about
+    the course languages was half unknown words and the gate refused it.  Now
+    'languages' -> 'language' and 'courses' -> 'course', while 'matches' -> 'match'
+    and 'boxes' -> 'box' keep their stem.
     """
+    if token in IRREGULAR:
+        return IRREGULAR[token]
     for suffix, keep in AR_SUFFIXES:
         if token.endswith(suffix) and len(token) - len(suffix) >= keep:
             return token[: -len(suffix)]
-    for suffix in ("ingly", "edly", "ing", "ers", "er", "ed", "es", "s"):
+    if token.endswith("es") and len(token) - 2 >= 3 and token[:-2].endswith(
+            ("ss", "x", "z", "ch", "sh")):
+        return token[:-2]
+    for suffix in ("ingly", "edly", "ing", "ers", "er", "ed", "s"):
         if token.endswith(suffix) and len(token) - len(suffix) >= 3:
             return token[: -len(suffix)]
     return token
@@ -430,7 +657,9 @@ class BM25:
 
 
 class Rag:
-    def __init__(self, use_dense: bool = True, use_static_vectors: bool = False):
+    def __init__(self, use_dense: bool = True, use_static_vectors: bool = False,
+                 rank_context: bool = False, doc2query: bool = False,
+                 junk_filter: bool = True, sentence_weight: dict | None = None):
         self.chunks = [json.loads(l) for l in CHUNKS.read_text().splitlines() if l.strip()]
         # BM25F field weights: title x2, bilingual label x1, body x1. The title is
         # the document's own heading; the label carries the same heading in the
@@ -457,12 +686,38 @@ class Rag:
         self.chunk_sents: dict[int, list[int]] = {}
         for idx, sent in enumerate(self.sents):
             self.chunk_sents.setdefault(sent["chunk_idx"], []).append(idx)
+        # where each sentence sits under its own section heading, for the
+        # weighted ranking (see heading_positions); computed once, never on the
+        # answer path
+        self.sent_hpos = heading_positions(self.sents, self.chunk_sents)
         self.vocab = {t for doc in self.docs for t in doc}
-        self.sent_bm25 = BM25([tokenize(s["text"]) for s in self.sents])
+        # Experiment (eval only): a sentence is ranked together with the context
+        # the document gives it - the chunk title, the section label and, for a
+        # table row, its column headers.  Display text never changes; only the
+        # text the ranker reads does.  Off by default.
+        self.rank_context = rank_context
+        self.rank_text = [self._context_prefix(s) + s["text"] if rank_context else s["text"]
+                          for s in self.sents]
+        self.sent_bm25 = BM25([tokenize(t) for t in self.rank_text])
+        self.doc2query = doc2query
+        # Measurement switch, not a feature: eval/run_variants.py turns the junk
+        # filter off to measure the path as it was before the filter existed.
+        # The app always runs with it on.
+        self.junk_filter = junk_filter
+        # An experimental setting: when a weight file is given, the candidate
+        # sentence is ordered by the five weighted features in
+        # `sentence_features` instead of the hand-tuned score.  Nothing else
+        # changes: the junk filter, the refusal decision and the answer text are
+        # the deployed ones.  See scripts/train_sentence_weight.py.
+        self.sentence_weight = sentence_weight
+        self.q2q_rows: list[dict] = []
+        self.q2q_vecs = None
+        self.q2q_term_idx: dict[str, list[int]] = {}
         self.model = None
         self.vecs = None
         self.sent_vecs = None
         self.static_vectors = False
+        self.vector_error: str | None = None   # why the committed vectors are not in use
         self.term_sents: dict[str, list[int]] = {}
         self._build_char_index()
         # words that the document itself uses as section titles ("Partners",
@@ -477,6 +732,35 @@ class Rag:
                 print(f"[warn] dense retrieval disabled: {exc}")
         elif use_static_vectors:
             self._load_static_vectors()
+        if doc2query:
+            self._load_doc2query()
+
+    def _context_prefix(self, sent: dict) -> str:
+        """The context a sentence carries in the document, as text to rank with.
+
+        The chunk's own heading and its bilingual section label always count.
+        A table row also carries its column headers: the row is a list of values
+        with no words of its own, so "Price: 5000 EGP" is the only way a question
+        about a price can see it.
+        """
+        chunk = sent["chunk"]
+        text = sent["text"]
+        is_row = text.count("|") >= 2
+        if self.rank_context == "table" and not is_row:
+            return ""   # diagnostic: only the table rows get their headers
+        head = f"{chunk['section']} · {chunk.get('section_label', '')} · "
+        if is_row:
+            header = _table_header(chunk.get("text", ""))
+            cells = [c.strip() for c in text.strip().strip("|").split("|")]
+            if header and len(header) == len(cells):
+                pairs = [f"{h}: {v}" for h, v in zip(header, cells) if v]
+                if pairs:
+                    return head + " · ".join(pairs) + " · "
+            if header:
+                # the row does not line up with the header (merged cells, a
+                # missing value): still give the ranker the column names
+                return head + "columns: " + " | ".join(h for h in header if h) + " · "
+        return head
 
     def _build_char_index(self) -> None:
         """TF-IDF over character 3-5 grams, the channel that catches Arabic
@@ -525,27 +809,54 @@ class Rag:
 
         base = INDEX.parent / "data" / "index"
         chunk_file = base / "chunks.npy"
-        sent_file = base / "sentences.npy"
+        sent_file = base / ("sentences_ctx.npy" if self.rank_context else "sentences.npy")
         if not chunk_file.exists() or not sent_file.exists():
-            raise FileNotFoundError("precomputed vectors missing: run tools_build_vectors.py")
+            raise FileNotFoundError(
+                "precomputed vectors missing under data/index; run python3 tools_build_vectors.py")
         meta_file = base / "meta.json"
         if meta_file.exists():
             meta = json.loads(meta_file.read_text())
-            want = hashlib.sha256(CHUNKS.read_bytes()).hexdigest()[:16]
-            if meta.get("chunks_jsonl_sha256_16") != want:
+            want = hashlib.sha256(CHUNKS.read_bytes()).hexdigest()
+            have = meta.get("chunks_jsonl_sha256") or ""
+            # the vectors belong to one corpus: a rebuild of clean/chunks.jsonl
+            # without a rebuild of data/index is caught here, by hash, not by count
+            if have and have != want:
                 raise ValueError(
-                    "precomputed vectors are from a different corpus; rebuild with tools_build_vectors.py")
+                    f"precomputed vectors are from a different corpus (meta sha256 {have[:16]}, "
+                    f"corpus {want[:16]}); run python3 tools_build_vectors.py")
+            if not have and meta.get("chunks_jsonl_sha256_16") != want[:16]:
+                raise ValueError(
+                    "precomputed vectors are from a different corpus "
+                    f"(meta sha256 {meta.get('chunks_jsonl_sha256_16')}, corpus {want[:16]}); "
+                    "run python3 tools_build_vectors.py")
+        if self.rank_context:
+            ctx_meta = base / "meta_ctx.json"
+            if ctx_meta.exists():
+                want = hashlib.sha256(CHUNKS.read_bytes()).hexdigest()
+                have = json.loads(ctx_meta.read_text()).get("chunks_jsonl_sha256", "")
+                if have and have != want:
+                    raise ValueError("the context vectors belong to a different corpus; "
+                                     "run scripts/build_context_vectors.py")
         chunks = np.load(chunk_file)
-        sents = np.load(sent_file)
+        if self.rank_context == "table":
+            # diagnostic: prose keeps its plain vector, only table rows take the
+            # vector embedded with their column headers
+            plain = np.load(base / "sentences.npy")
+            with_ctx = np.load(base / "sentences_ctx.npy")
+            rows = [i for i, s in enumerate(self.sents) if s["text"].count("|") >= 2]
+            sents = plain.copy()
+            sents[rows] = with_ctx[rows]
+        else:
+            sents = np.load(sent_file)
         if chunks.shape[0] != len(self.chunks) or sents.shape[0] != len(self.sents):
             raise ValueError(
                 f"vector files do not match the corpus ({chunks.shape[0]}/{len(self.chunks)} chunks, "
-                f"{sents.shape[0]}/{len(self.sents)} sentences); rebuild with tools_build_vectors.py")
+                f"{sents.shape[0]}/{len(self.sents)} sentences); run python3 tools_build_vectors.py")
         self.vecs = chunks
         self.sent_vecs = sents
         self.static_vectors = True
         for i, sent in enumerate(self.sents):
-            for tok in set(tokenize(sent["text"])):
+            for tok in set(tokenize(self.rank_text[i])):
                 self.term_sents.setdefault(tok, []).append(i)
 
     def _query_vector(self, q: Query):
@@ -568,6 +879,75 @@ class Rag:
         vec = acc / total
         norm = float(np.linalg.norm(vec))
         return vec / norm if norm else None
+
+    def _load_doc2query(self) -> None:
+        """Questions written offline for every sentence, and their vectors.
+
+        Doc2query: the generator reads one sentence and writes the questions a
+        person would ask to get it, once, at build time.  Nothing is generated
+        and no model is loaded at query time: the vectors are committed next to
+        the sentence vectors, and every generated question keeps the sentence it
+        came from, so the pairs are a free evaluation set.
+        """
+        import numpy as np
+
+        base = INDEX.parent / "data" / "index"
+        rows_file = base / "doc2query.jsonl"
+        vec_file = base / "doc2query.npy"
+        if not rows_file.exists() or not vec_file.exists():
+            raise FileNotFoundError(
+                "data/index/doc2query.jsonl is missing; run scripts/build_doc2query.py")
+        rows = [json.loads(l) for l in rows_file.read_text().splitlines() if l.strip()]
+        vecs = np.load(vec_file)
+        if vecs.shape[0] != len(rows):
+            raise ValueError(f"doc2query.npy holds {vecs.shape[0]} vectors for {len(rows)} questions")
+        self.q2q_rows = rows
+        self.q2q_vecs = vecs
+        for i, row in enumerate(rows):
+            for tok in set(tokenize(row["question"])):
+                self.q2q_term_idx.setdefault(tok, []).append(i)
+
+    def _query_vector_q2q(self, q: Query):
+        """A question in the generated-question space, without an encoder.
+
+        Same trick the sentence space uses: the query is the IDF-weighted mean of
+        the stored vectors whose text contains one of its content words.  Here
+        the stored vectors are generated questions, so both sides of the match
+        are questions.
+        """
+        import numpy as np
+
+        if self.q2q_vecs is None:
+            return None
+        acc = np.zeros(self.q2q_vecs.shape[1], dtype=np.float32)
+        total = 0.0
+        for term in q.terms:
+            idxs = self.q2q_term_idx.get(term)
+            if not idxs:
+                continue
+            weight = self.bm25.idf.get(term, 1.0)
+            acc += weight * self.q2q_vecs[idxs].mean(axis=0)
+            total += weight
+        if total == 0.0:
+            return None
+        vec = acc / total
+        norm = float(np.linalg.norm(vec))
+        return vec / norm if norm else None
+
+    def _q2q_sims(self, q: Query) -> list[float]:
+        """Per-sentence dense score: the best generated question of that sentence."""
+        import numpy as np
+
+        out = [0.0] * len(self.sents)
+        qv = self._query_vector_q2q(q)
+        if qv is None:
+            return out
+        sims = self.q2q_vecs @ qv
+        for i, row in enumerate(self.q2q_rows):
+            idx = row["sent_idx"]
+            if 0 <= idx < len(out) and float(sims[i]) > out[idx]:
+                out[idx] = float(sims[i])
+        return out
 
     def cache_key(self) -> str:
         """A key for the vector cache: the corpus plus every setting that changes
@@ -699,6 +1079,50 @@ class Rag:
                 got += weight
         return round(got / total, 3) if total else 0.0
 
+    def refusal_signals(self, q: Query, ranked: list[dict] | None = None) -> dict:
+        """The refusal decision and the two signals it reads.
+
+        One definition, read by the answer path in both modes and by the
+        evaluation, so a table records the decision the app makes.
+
+            refuse = nothing was retrieved at all
+                     or (at least half of the question's content words are words
+                         the corpus has never used, and the question's own words
+                         score below BM25_SOFT on their best chunk)
+
+        The first signal is the retriever's: the lexical channel matched none of
+        the question's words and the vector channel has nothing above its floor.
+        The second is the question's: most of what it asks about is not in this
+        corpus at all, and what it did match is thin.
+
+        The three conditions this replaces (weak_retrieval, no_real_match,
+        mostly_unknown) all fired on the same evidence in different mixes, and
+        the first two refused in-scope questions whose words the corpus does
+        have: n07 ("What languages are the courses taught in?") was refused at
+        dense 0.917 with two of its three words known, because a stemmer bug
+        made "languages" a stranger.  A question with one unknown word is not a
+        question about something else, so no single weak word refuses alone.
+        """
+        ranked = ranked if ranked is not None else self.retrieve(q, k=8)
+        best_dense = max((r["dense"] for r in ranked), default=0.0)
+        best_bm25 = max((r["bm25"] for r in ranked), default=0.0)
+        unknown_ratio = self._unknown_ratio(q)
+        # the question's own words, before any expansion: a synonym in the
+        # lexicon must not make an out-of-scope question look answered
+        core_bm25 = max(self.bm25.scores(q.raw_terms), default=0.0)
+        nothing_retrieved = best_bm25 <= 0.0 and best_dense < DENSE_FLOOR
+        mostly_unknown = unknown_ratio >= UNKNOWN_CEIL and core_bm25 < BM25_SOFT
+        return {
+            "refuse": bool(nothing_retrieved or mostly_unknown),
+            "nothing_retrieved": bool(nothing_retrieved),
+            "mostly_unknown": bool(mostly_unknown),
+            "unknown_ratio": unknown_ratio,
+            "core_bm25": round(core_bm25, 2),
+            "best_dense": round(best_dense, 3),
+            "best_bm25": round(best_bm25, 2),
+            "ranked": ranked,
+        }
+
     def _unknown_ratio(self, q: Query) -> float:
         """Share of the question's *content* words that the corpus has never seen."""
         content = [t for t in q.raw_terms if t not in EGY_FUNCTION]
@@ -757,7 +1181,13 @@ class Rag:
         else:  # BM25-only mode: no dense scores to add
             sims = [0.0] * len(self.sents)
 
+        if self.q2q_vecs is not None:
+            sims = self._q2q_sims(q)
+
         groups = q.groups or [[t] for t in q.terms]
+        # only the weighted setting needs the sentence-level BM25 of every
+        # candidate; the deployed score reads coverage instead
+        bm_sent = self.sent_bm25.scores(q.terms) if self.sentence_weight else None
         idf = self.bm25.idf
         gw = [idf.get(g[0], 1.0) for g in groups]
         total_w = sum(gw) or 1.0
@@ -769,7 +1199,13 @@ class Rag:
             if chunk["section"] == "Front matter":
                 continue  # the cover page repeats facts stated in the body
             text = sent["text"]
-            toks_list = tokenize(text)
+            # A heading, a navigation line or the half of a sentence the PDF's
+            # line break cut off is not an answer, whatever it scores: it is not
+            # a candidate at all.  The rules only look at the line's shape and at
+            # the section it came from (see src/junkfilter.py).
+            if self.junk_filter and junk_reason(text, chunk) is not None:
+                continue
+            toks_list = tokenize(self.rank_text[i] if self.rank_context else text)
             toks = set(toks_list)
             hits = self._group_hits(groups, toks)
             cov = sum(gw[i2] for i2 in hits) / total_w
@@ -861,6 +1297,8 @@ class Rag:
                 text_out, moved = sent["next"], True
                 win_idx = i + 1  # the window belongs to the answer, not the question
                 score += 0.01
+            if moved and self.junk_filter and junk_reason(text_out, chunk) is not None:
+                continue  # the line the question was moved onto is junk too
             if _is_heading_like(text_out):
                 score -= 0.60
             if _is_question_line(text_out):
@@ -874,9 +1312,17 @@ class Rag:
             if STALE_RE.search(text_out):
                 score -= 0.18
             score -= 0.30 * max(0, len(text_out) - 160) / 160
-            out.append({"score": score, "text": text_out, "dense": float(sims[i]),
-                        "cov": round(cov, 3), "chunk": chunk, "moved": moved,
-                        "sec_cov": round(sec_cov, 3), "idx": win_idx})
+            row = {"score": score, "text": text_out, "dense": float(sims[i]),
+                   "cov": round(cov, 3), "chunk": chunk, "moved": moved,
+                   "sec_cov": round(sec_cov, 3), "idx": win_idx}
+            if bm_sent is not None:
+                row["feats"] = sentence_features(text_out, bm_sent[i], float(sims[i]),
+                                                 question_coverage(q.raw_terms, text_out),
+                                                 self.sent_hpos[i])
+            out.append(row)
+        if self.sentence_weight is not None:
+            for row in out:
+                row["score"] = weighted_score(row.pop("feats"), self.sentence_weight)
         out.sort(key=lambda r: -r["score"])
         return out
 
@@ -901,14 +1347,15 @@ class Rag:
         different topic on the same page is left out.
         """
         sent = self.sents[idx]
+        page = sent["chunk"]["page"]
         ids = self.chunk_sents.get(sent["chunk_idx"], [])
         if not ids or not self._mergeable(sent["text"]):
-            return [sent["text"]]
+            return [(sent["text"], page)]
         q_terms = {t for g in (q.groups if q else []) for t in g}
         pos = ids.index(idx)
         base = sent["text"]
         # the answer sentence leads; neighbours follow it in reading order
-        parts = [base]
+        parts = [(base, page)]
         window_terms = set(tokenize(base))
         # a neighbour that says "not published" contradicts an answer that does
         # name the person or give the number
@@ -925,10 +1372,36 @@ class Rag:
             nb_terms = set(tokenize(nb))
             if not (nb_terms & q_terms or nb_terms & window_terms):
                 continue  # same page, different topic
-            if len(" ".join(parts + [nb])) > max_chars:
+            if len(" ".join(t for t, _ in parts) + " " + nb) > max_chars:
                 continue
-            parts.append(nb)
+            parts.append((nb, page))
             window_terms |= nb_terms
+        return parts
+
+    def two_sentence_answer(self, best: dict, scored: list[dict], q: "Query | None" = None,
+                            max_chars: int = 700) -> list[str]:
+        """The winning sentence with its neighbours, then a second sentence with
+        its own neighbours as a safety net.
+
+        One sentence is sometimes one clause short of the fact; two sentences,
+        each still shown with the sentence beside it, cover that without turning
+        the answer into a page.  Same merge rules as passage_window: plain prose
+        only, nothing crosses a chunk.
+        """
+        parts = list(self.passage_window(best["idx"], q=q))
+        seen = {t for t, _ in parts}
+        for cand in scored[1:]:
+            if cand.get("idx") == best.get("idx"):
+                continue
+            window = self.passage_window(cand["idx"], q=q)
+            extra = [w for w in window if w[0] not in seen]
+            if not extra:
+                continue
+            if len(" ".join(t for t, _ in parts) + " " + " ".join(t for t, _ in extra)) > max_chars:
+                continue
+            parts += extra
+            seen |= {t for t, _ in extra}
+            break
         return parts
 
     def section_answer(self, idx: int, max_chars: int = 500) -> list[str]:
@@ -940,11 +1413,12 @@ class Rag:
         heading, question line, table row or boilerplate.
         """
         sent = self.sents[idx]
+        page = sent["chunk"]["page"]
         ids = self.chunk_sents.get(sent["chunk_idx"], [])
         if not ids or not self._mergeable(sent["text"]):
-            return [sent["text"]]
+            return [(sent["text"], page)]
         pos = ids.index(idx)
-        parts = [sent["text"]]
+        parts = [(sent["text"], page)]
         used = len(sent["text"])
         step = 1
         while step < len(ids):
@@ -955,7 +1429,7 @@ class Rag:
                 nb = self.sents[ids[j]]["text"]
                 if not self._mergeable(nb) or used + len(nb) > max_chars:
                     continue
-                parts = (parts + [nb]) if j > pos else ([nb] + parts)
+                parts = (parts + [(nb, page)]) if j > pos else ([(nb, page)] + parts)
                 used += len(nb)
                 added = True
             if not added:
@@ -1024,11 +1498,16 @@ class Rag:
         mode="extractive" -> always the no-LLM path
         """
         if mode != "extractive" and llm.available():
-            q = analyze(question)
-            q.unknown_ratio = self._unknown_ratio(q)
+            _q0 = analyze(question)
+            _early = self._unpublished_founding(_q0, [])
+            if _early is not None:
+                return _early
+            q = _q0
             ranked = self.retrieve(q, k=8)
-            scored = self.score_sentences(q)
-            if ranked:
+            signals = self.refusal_signals(q, ranked)
+            q.unknown_ratio = signals["unknown_ratio"]
+            if ranked and not signals["refuse"]:
+                scored = self.score_sentences(q)
                 return self._answer_llm(question, q, ranked, scored)
         return self._answer_extractive(question, k=k, answer_span=answer_span)
 
@@ -1037,43 +1516,40 @@ class Rag:
                            scored: list[dict] | None = None,
                            answer_span: str = "sentence") -> dict:
         q = q or analyze(question)
-        q.unknown_ratio = self._unknown_ratio(q)
+        _early = self._unpublished_founding(q, [])
+        if _early is not None:
+            return _early
         ranked = ranked if ranked is not None else self.retrieve(q, k=8)
+        # the refusal decision lives in one place (refusal_signals), so the eval
+        # and the app cannot drift apart
+        signals = self.refusal_signals(q, ranked)
+        q.unknown_ratio = signals["unknown_ratio"]
+        best_dense = signals["best_dense"]
+        best_bm25 = signals["best_bm25"]
         scored = scored if scored is not None else self.score_sentences(q)
-        best_dense = max((r["dense"] for r in ranked), default=0.0)
-        best_bm25 = max((r["bm25"] for r in ranked), default=0.0)
         if not scored:
             return self._idk(q, ranked)
         best = scored[0]
-        # Refusal is decided by retrieval: how well the best passage actually
-        # matches, plus whether the question's content words exist in the corpus
-        # at all.  Question shape (colloquial or not) plays no part.
-        # Retrieval decides first: if nothing matched at all, the question is
-        # outside the data.  The unknown-word ratio only confirms a weak match;
-        # it never refuses a question the retriever scored well.
-        weak_retrieval = best_dense < DENSE_FLOOR and best_bm25 < BM25_FLOOR
-        no_real_match = (q.unknown_ratio >= UNKNOWN_CEIL and best_dense < DENSE_SOFT
-                         and best_bm25 < BM25_SOFT)
-
-        # most of what was asked about is not in the corpus at all, and the
-        # words it did match are thin: that is a question about something else
-        core_bm25 = max(self.bm25.scores(q.raw_terms), default=0.0)
-        mostly_unknown = q.unknown_ratio >= 0.5 and core_bm25 < BM25_SOFT
         # calibrated abstention: how much of what was asked is in the chunk we
         # picked, measured against the highest IDF the corpus has. The operating
         # point comes from five trap questions written for it (eval/traps5.jsonl)
         # plus dev, never from the holdout.
         conf = self.confidence(q, best["chunk"])  # reported, not used to refuse
-        if weak_retrieval or no_real_match or mostly_unknown:
+        if signals["refuse"]:
             return self._idk(q, ranked, scored)
-        parts: list[str] = []
+        pairs: list[tuple[str, int]] = []
         if answer_span == "section" and best.get("idx") is not None:
-            parts = [_clean_sentence(x) for x in self.section_answer(best["idx"])]
+            pairs = [(_clean_sentence(x), pg) for x, pg in self.section_answer(best["idx"])]
         elif answer_span == "window" and best.get("idx") is not None:
-            parts = [_clean_sentence(x) for x in self.passage_window(best["idx"], q=q)]
+            pairs = [(_clean_sentence(x), pg) for x, pg in self.passage_window(best["idx"], q=q)]
+        elif answer_span == "two" and best.get("idx") is not None:
+            pairs = [(_clean_sentence(x), pg)
+                     for x, pg in self.two_sentence_answer(best, scored, q=q)]
         else:
-            parts = [_clean_sentence(best["text"])]
-        evidence = " ".join(x for x in parts if x)
+            pairs = [(_clean_sentence(best["text"]), best["chunk"]["page"])]
+        pairs = [(t, pg) for t, pg in pairs if t]
+        parts = [t for t, _ in pairs]
+        evidence = " ".join(parts)
         chunk = best["chunk"]
         is_ar = bool(re.search(r"[\u0600-\u06FF]", evidence))
         note = ""
@@ -1085,7 +1561,10 @@ class Rag:
         return {
             "question": question, "lang": q.lang, "egyptian": q.egyptian,
             "answer": f"{note}{evidence}\n\n{citation}", "evidence": evidence,
-            "note": note.strip(), "evidence_parts": [x for x in parts if x],
+            "note": note.strip(), "evidence_parts": parts,
+            # the page each quoted sentence came from, in the same order: the
+            # grader checks that the fact and the page are in the same sentence
+            "evidence_pages": [pg for _, pg in pairs],
             "refused": False, "section": chunk["section"], "page": chunk["page"],
             "chunk_id": chunk["chunk_id"], "score": round(best["score"], 3),
             "best_dense": round(best_dense, 3), "best_bm25": round(best_bm25, 2),
@@ -1097,17 +1576,56 @@ class Rag:
             "mode": "extractive",
         }
 
+    def _unpublished_founding(self, q: Query, ranked: list[dict]) -> dict | None:
+        """The file marks the founding year as a TODO, so the honest answer is
+        "not published", not a refusal. Cited to the line that says so."""
+        if not FOUNDING_Q.search(q.text):
+            return None
+        # search the whole corpus, not just what this question retrieved: the line that
+        # says the year is not stated is the answer, and it may rank below a refusal cut
+        chunk = next((c for c in self.chunks
+                      if "Founding year" in c["text"] and UNPUBLISHED_MARK.search(c["text"])), None)
+        if chunk is None:
+            return None
+        if q.lang == "ar":
+            body = ("سنة التأسيس مش منشورة في البيانات، والملف نفسه بيقول إنها غير مذكورة.\n"
+                    f"تقدر تسأل المجتمع: {CHANNELS_AR}.\n"
+                    f"المصدر: {chunk['section']} — صفحة {chunk['page']}")
+        else:
+            body = ("The founding year is not published. The file itself says it is not stated.\n"
+                    f"Ask the community: {CHANNELS_EN}.\n"
+                    f"Source: {chunk['section']} — page {chunk['page']}")
+        return {"question": q.text, "lang": q.lang, "egyptian": q.egyptian, "answer": body,
+                "evidence": "", "refused": False, "section": chunk["section"],
+                "page": chunk["page"], "chunk_id": chunk.get("id", ""),
+                "score": 0.0, "coverage": 0.0, "unknown_ratio": round(q.unknown_ratio, 2),
+                "best_dense": 0.0, "best_bm25": 0.0, "alternatives": [], "mode": "extractive"}
+
     def _idk(self, q: Query, ranked: list[dict], scored: list[dict] | None = None) -> dict:
+        unpub = self._unpublished_founding(q, ranked)
+        if unpub is not None:
+            return unpub
+        # A question that is somebody else's entirely (pizza, football, the weather) gets
+        # one clean line and the channels. Only a question that is *near* the file - it
+        # names something the community actually offers - also gets the pointers, so a
+        # reader who asked about the community still leaves with something to do.
+        near = bool(NEAR_TOPIC.search(q.text))
         if q.lang == "ar":
             if q.egyptian:
                 body = (f"معرفش. البيانات اللي عندي عن MLOps MENA بس، والسؤال ده برّه نطاقها.\n"
                         f"تقدر تسأل المجتمع نفسه: {CHANNELS_AR}.")
+                if near:
+                    body += f"\n{ALSO_AR}"
             else:
                 body = (f"لا أعرف. بياناتي تغطي MLOps MENA فقط، وهذا السؤال خارج نطاقها.\n"
                         f"يمكنك سؤال المجتمع مباشرة: {CHANNELS_AR}.")
+                if near:
+                    body += f"\n{ALSO_AR}"
         else:
             body = ("I don't know. My data only covers MLOps MENA, and this question is outside it.\n"
                     f"Ask the community: {CHANNELS_EN}.")
+            if near:
+                body += f"\n{ALSO_EN}"
         return {"question": q.text, "lang": q.lang, "egyptian": q.egyptian, "answer": body,
                 "evidence": "", "refused": True, "section": "", "page": None, "chunk_id": "",
                 "score": 0.0, "coverage": 0.0, "unknown_ratio": round(q.unknown_ratio, 2),
@@ -1124,6 +1642,14 @@ def _sentences(text: str) -> list[str]:
     # the "Table (section X, page N)" line is chunk metadata, not content
     text = re.sub(r"^Table \(section[^)]*\)\s*", "", text, flags=re.M)
     parts = re.split(r"(?<=[.!?؟])\s+|\n+", text)
+    # A PDF line break inside a sentence leaves a fragment: the part does not end
+    # with punctuation because the rest of the sentence is on the next line.  It
+    # is not a sentence of its own - glued to its continuation it is whole again,
+    # and it stops competing with the sentence that actually answers (x09:
+    # "…don't share session links or" against "paid content outside the course.").
+    # The rule lives in the chunker; it is applied here because the corpus text is
+    # committed and its chunk vectors are built from it.
+    parts = glue_cut_lines([p.strip() for p in parts if p.strip()])
     # "Eng. Sameh Amin" is one sentence, not two: glue a fragment that follows
     # an abbreviation back onto it
     merged: list[str] = []
@@ -1144,6 +1670,16 @@ def _sentences(text: str) -> list[str]:
 def _is_question_line(text: str) -> bool:
     t = text.strip()
     return t.startswith("Q:") or t.endswith("?") or t.endswith("؟")
+
+
+def _table_header(text: str) -> list[str]:
+    """The column names of a table chunk: its first row that looks like one."""
+    for line in text.splitlines():
+        if line.count("|") >= 2:
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if any(cells):
+                return cells
+    return []
 
 
 def _is_table_header(text: str) -> bool:

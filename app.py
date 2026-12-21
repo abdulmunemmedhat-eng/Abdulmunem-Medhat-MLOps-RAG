@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 import html
+import json
 import os
 import re
 import threading
@@ -24,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 import streamlit as st
 
 from src.rag import Rag, analyze
-from src.ui import STATE_STYLE, detect_state, sources_line, unique_sources
+from src.ui import STATE_STYLE, detect_state, sources_line, unique_sources, vector_banner
 
 st.set_page_config(page_title="MLOps MENA assistant", page_icon="🤖", layout="centered")
 
@@ -106,12 +107,15 @@ INDEX_FP = _index_fingerprint()
 def get_rag(fingerprint: str = INDEX_FP) -> Rag:
     """The extractive answerer. Its precomputed vectors are tied to one corpus: if the
     corpus was rebuilt without them, BM25 alone still answers instead of the app
-    failing on a stale .npy file."""
+    failing on a stale .npy file. The reason is kept on the object, so the sidebar can
+    say that the answer path is BM25 only instead of letting it happen silently."""
     try:
         return Rag(use_dense=False, use_static_vectors=True)
     except Exception as exc:                      # noqa: BLE001 - never crash the page
         print(f"[warn] static vectors unavailable ({exc}); extractive answers use BM25 only")
-        return Rag(use_dense=False, use_static_vectors=False)
+        rag = Rag(use_dense=False, use_static_vectors=False)
+        rag.vector_error = f"{type(exc).__name__}: {exc}"
+        return rag
 
 
 @st.cache_resource(show_spinner=False)
@@ -133,7 +137,10 @@ AR = {
     "caption": "إجابات من قاعدة معرفة المجتمع، ومع كل إجابة القسم ورقم الصفحة من الملف.",
     "placeholder": "اكتب سؤالك عن المجتمع أو الكورسات أو الجلسات أو خرائط التعلّم...",
     "clear": "امسح الشات",
-    "examples": "أمثلة",
+    "examples": "أسئلة بيجاوبها",
+    "examples_note": "دي ستة أمثلة على اللي بجاوبه. تقدر تسأل بأي صياغة تانية.",
+    "catalog": "كل الأسئلة اللي بيجاوبها",
+    "catalog_note": "مقسمة حسب الموضوع. دوس على أي سؤال.",
     "sources": "المصادر",
     "passage": "المقطع الأصلي من الملف",
     "extractive": "إجابة استخراجية (بدون مفتاح)",
@@ -141,10 +148,15 @@ AR = {
     "model_down": "مش قادر أوصل للموديل دلوقتي. جرّب تاني بعد شوية، أو اسأل المجتمع مباشرة.",
     "closest": "المصادر",
     "fetching": "بجيب الإجابة من الملف...",
+    "vectors_ok": "فيكتورز مطابقة للكوربس: {chunks} تشنك · {sentences} جملة · {model}",
+    "bm25_why": "ليه؟",
 }
 EN = {
     "clear": "Clear chat",
-    "examples": "Examples",
+    "examples": "Questions it answers",
+    "examples_note": "Six of the questions it handles. Ask it in your own words.",
+    "catalog": "Every question it answers",
+    "catalog_note": "Grouped by topic. Click any question.",
     "sources": "Sources",
     "passage": "Source passage from the PDF",
     "fallback": "The model is unavailable right now - these are the 3 closest passages from the file itself, not a written answer.",
@@ -156,10 +168,20 @@ EN = {
 EXAMPLES = [
     "مين مؤسسة المجتمع؟",
     "كورس MLOps Practitioner بكام؟",
-    "فيه شهادة للكورس المجاني؟",
-    "What is the refund policy for paid courses?",
-    "How long does the Basic MLOps Engineer roadmap take?",
+    "إزاي أستلم شهادة الكورس؟",
+    "الفلوس بترجع في كام يوم؟",
+    "رودماب Basic MLOps Engineer بياخد قد إيه؟",
+    "إيه الخدمات اللي بيقدمها للشركات؟",
 ]
+
+# The full catalogue, grouped by topic, so a visitor does not have to invent a question.
+# Every entry here was checked against the extractive path (the stricter of the two):
+# if it answers there, the deployed dense path answers it too.
+CATALOG_PATH = Path(__file__).resolve().parent / "data" / "question_catalog.json"
+try:
+    CATALOG = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
+except Exception:                             # noqa: BLE001 - a missing catalogue must not break the app
+    CATALOG = []
 
 # Optional warm start (PREWARM=1, off by default so the Streamlit deployment is
 # untouched): answer the sidebar examples once in a background thread, so the first
@@ -385,6 +407,25 @@ with st.sidebar:
     # and it can answer from an old index while the repo says something else
     _rag_info = get_rag(INDEX_FP)
     st.caption(f"index: {len(_rag_info.chunks)} chunks")
+    # A degraded answer path must be visible, not silent: when the committed vectors
+    # do not belong to the committed corpus the extractive path falls back to BM25
+    # alone, and the reader deserves to know that before trusting an answer.
+    _banner = vector_banner(_rag_info)
+    if _banner["state"] == "bm25":
+        st.markdown('<div dir="rtl" style="text-align:right;background:#fdecea;color:#8a1c12;'
+                    'border:1px solid #f5c2c0;border-radius:8px;padding:0.5rem 0.6rem;'
+                    'font-size:0.85rem;margin-bottom:0.5rem">'
+                    + html.escape(_banner["badge"]) + "</div>", unsafe_allow_html=True)
+        with st.expander(AR["bm25_why"]):
+            st.code(_banner["detail"])
+    else:
+        try:
+            _meta = json.loads((Path("data/index/meta.json")).read_text())
+            st.caption(AR["vectors_ok"].format(chunks=_meta.get("chunks", "?"),
+                                               sentences=_meta.get("sentences", "?"),
+                                               model=_meta.get("model", "?")))
+        except (OSError, ValueError):
+            st.caption(_banner["badge"])
     st.markdown('<div dir="rtl" style="text-align:right;color:#4b5563;font-size:0.85rem;'
                 'margin-bottom:0.8rem">' + AR["caption"] + "</div>", unsafe_allow_html=True)
     llm = get_llm(INDEX_FP)
@@ -406,10 +447,20 @@ with st.sidebar:
         st.rerun()
     st.divider()
     st.markdown(f"**{AR['examples']}**")
-    for example in EXAMPLES:
-        if st.button(example, use_container_width=True):
-            st.session_state.pending = example
+    st.caption(AR["examples_note"])
+    for _i, _example in enumerate(EXAMPLES, 1):
+        if st.button(f"{_i}. {_example}", use_container_width=True):
+            st.session_state.pending = _example
             st.rerun()
+    if CATALOG:
+        st.markdown(f"**{AR['catalog']}**")
+        st.caption(AR["catalog_note"])
+        for _t, _topic in enumerate(CATALOG):
+            with st.expander(_topic["topic"]):
+                for _j, _q in enumerate(_topic["questions"]):
+                    if st.button(_q, key=f"cat-{_t}-{_j}", use_container_width=True):
+                        st.session_state.pending = _q
+                        st.rerun()
 
 st.markdown('<h1 dir="rtl" style="text-align:right;font-size:2.1rem;margin-bottom:0.1rem">'
             'مساعد <span dir="ltr">MLOps MENA</span></h1>', unsafe_allow_html=True)

@@ -26,14 +26,14 @@ import faiss
 import numpy as np
 
 from .providers import Provider, ProviderError, ProviderTimeout, RateLimited, get_provider
-from .rag import BM25, tokenize
+from .rag import BM25, tokenize, NEAR_TOPIC, ALSO_AR, ALSO_EN
 
 ROOT = Path(__file__).resolve().parent.parent
 INDEX_DIR = ROOT / "data" / "index"
 # The cache lives under a version directory: bumping it makes every file written by
 # an older build unreachable, which is the only way to retire entries on a host whose
 # filesystem survives a restart (the repo does not track data/cache).
-CACHE_VERSION = "v7"
+CACHE_VERSION = "v8"
 CACHE_DIR = ROOT / "data" / "cache" / "answers" / CACHE_VERSION
 LOG_DIR = ROOT / "data" / "logs"
 OUT_OF_SCOPE = "[OUT_OF_SCOPE]"
@@ -47,7 +47,27 @@ QUERY_SYNONYMS = {
     "رودماب": "roadmap", "وورك شوب": "workshop", "ورك شوب": "workshop",
     "سيرفر": "server", "سيرفرات": "servers", "كورس": "course", "كورسات": "courses",
     "شهادة": "certificate", "سيشن": "session", "سيشنز": "sessions",
+    # a short Egyptian yes/no question carries almost no index terms of its own:
+    # "فيه كورسات مجانية؟" is three stopwords plus one noun without these.
+    "مجاني": "free", "مجانية": "free", "مجانا": "free", "مجاناً": "free", "ببلاش": "free",
+    "بيغطي": "covers", "محتوى": "content", "بيدرس": "instructor", "بيدرّس": "instructor",
 }
+
+
+# The brief names the founder case explicitly: the file publishes the founder, and
+# one nearby line marks the CO-founder as unrecorded. Asked "who founded the
+# community", the model read the second line and answered "not published" while the
+# name sat in a table row that retrieval had not returned. The row is authoritative,
+# so the answer is read from it directly instead of hoping retrieval ranks it.
+FOUNDER_Q = re.compile(r"مؤسس|مؤسسة|اسس|أسس|founder|founded", re.I)
+PERSON_Q = re.compile(r"مين|منو|من هو|من هي|مين هو|اللي|اسم|who|name", re.I)
+FOUNDER_YEAR_Q = re.compile(r"سنة|عام|امتى|إمتى|تاريخ|year|when", re.I)
+
+
+def _substantive(text: str) -> bool:
+    """Does this text carry an answer, or only a refusal in other words?"""
+    body = re.sub(r"\[[^\[\]]{2,120}?(?:page|صفحة)\s*\d+\]", " ", text or "")
+    return len(re.sub(r"[^A-Za-z\u0600-\u06FF0-9]", "", body)) >= 40
 
 
 def _expand_query(question: str) -> str:
@@ -417,6 +437,9 @@ class RagLLM:
         use_cache = use_cache and not history
         asked = question
         question = self.standalone(question, history)
+        pinned = self._founder_answer(question)
+        if pinned is not None:
+            return pinned
         key = self._cache_key(question, k)
         if use_cache:
             # the same question word for word: answer it without a provider round-trip.
@@ -487,6 +510,12 @@ class RagLLM:
                                r"no such|not in the knowledge base|does not exist|isn't in the (?:data|knowledge)", re.I)
         UNPUBLISHED = re.compile(r"غير منشور|غير معلن|مش منشور|not (?:yet )?published|not announced|"
                                  r"no specific price|not given in the data", re.I)
+        # The model sometimes writes the answer and then the out-of-scope marker with a
+        # second refusal under it: two replies in one bubble, one of them wrong. Keep
+        # the answer when the text before the marker actually says something.
+        if OUT_OF_SCOPE in text:
+            head, _, tail = text.partition(OUT_OF_SCOPE)
+            text = head.strip() if _substantive(head) else (tail.strip() or head.strip())
         clean = text.replace(OUT_OF_SCOPE, "").strip()
         refused = OUT_OF_SCOPE in text or (bool(NO_ANSWER.search(clean)) and not UNPUBLISHED.search(clean))
         clean, pages = self._map_citations(clean, hits)
@@ -508,6 +537,10 @@ class RagLLM:
                 clean, pages = self._map_citations(detail2["text"].replace(OUT_OF_SCOPE, "").strip(), hits)
                 detail = detail2
         if refused:
+            # One clean refusal, in the question's language, citing the page where the
+            # file itself lists the channels: never a second answer, a repeated
+            # citation, or an empty sources panel under a refusal.
+            clean, pages = self._refusal(question, hits)
             state = "out_of_scope"
         elif UNPUBLISHED.search(clean) and not re.search(r"\d", clean):
             state = "unpublished"
@@ -534,6 +567,72 @@ class RagLLM:
             self._semantic_put(question, vector, key)
         return result
 
+    REFUSAL_AR = ("معرفش، السؤال ده خارج نطاق بيانات MLOps MENA. تقدر تسأل المجتمع على واتساب "
+                  "أو تيليجرام أو ديسكورد، أو تبعت إيميل على hello@mlopsmena.com")
+    REFUSAL_EN = ("I don't know: that is outside the MLOps MENA knowledge base. You can ask the "
+                  "community on WhatsApp, Telegram or Discord, or email hello@mlopsmena.com")
+    CHANNEL_CHUNK = re.compile(r"hello@mlopsmena\.com|discord|whatsapp|t\.me|telegram", re.I)
+
+    def _founder_answer(self, question: str) -> dict | None:
+        """Who founded the community, read from the team table's own Founder row.
+
+        The name is one cell of that row. Answering from the row means the founder
+        question cannot come back "not published" because a different line in the
+        same section marks the co-founder as unrecorded.
+        """
+        if not (FOUNDER_Q.search(question) and PERSON_Q.search(question)):
+            return None
+        if FOUNDER_YEAR_Q.search(question):     # the founding YEAR is a different answer
+            return None
+        found = None
+        for chunk in self.chunks:
+            for line in chunk["text"].splitlines():
+                line = line.strip()
+                if not line.startswith("|"):
+                    continue
+                cells = [c.strip() for c in line.strip("|").split("|")]
+                if len(cells) < 2 or not cells[0]:
+                    continue
+                # "Founder" only: a row that says "Co-founder" is a different person
+                if re.match(r"founder\b", cells[1], re.I):
+                    found = (chunk, cells[0], cells[1])
+                    break
+            if found:
+                break
+        if found is None:
+            return None
+        chunk, name, role = found
+        if self._lang(question) == "ar":
+            text = f"مؤسسة المجتمع هي {name} ({role})."
+        else:
+            text = f"The community was founded by {name} ({role})."
+        text = f"{text} [{chunk['section']} — page {chunk['page']}]"
+        return {"answer": text, "refused": False, "cited_pages": [chunk["page"]],
+                "state": "answered", "question_used": question, "question_asked": question,
+                "sources": [{"section": chunk["section"], "page": chunk["page"],
+                             "score": 1.0, "kind": chunk.get("kind", "")}],
+                "hits": [{"chunk": chunk, "score": 1.0}],
+                "provider": getattr(self.provider, "name", ""),
+                "chat_model": getattr(self.provider, "chat_model", ""),
+                "finish_reason": None, "fallback": None, "cached": False}
+
+    def _refusal(self, question: str, hits: list[dict]) -> tuple[str, list[int]]:
+        """The one refusal the reader sees, with the page that lists the channels."""
+        # the contact page that lists the email is the best citation for a refusal
+        ordered = sorted(hits, key=lambda h: (0 if "hello@mlopsmena.com" in h["chunk"]["text"] else 1))
+        chunk = next((h["chunk"] for h in ordered if self.CHANNEL_CHUNK.search(h["chunk"]["text"])), None)
+        if chunk is None and hits:
+            chunk = hits[0]["chunk"]
+        # same rule as the extractive path: a question near the file still leaves with
+        # something to do, a foreign one gets one clean line
+        if self._lang(question) == "ar":
+            text = self.REFUSAL_AR + (("\n" + ALSO_AR) if NEAR_TOPIC.search(question) else "")
+        else:
+            text = self.REFUSAL_EN + (("\n" + ALSO_EN) if NEAR_TOPIC.search(question) else "")
+        if chunk is None:
+            return text, []
+        return f"{text} [{chunk['section']} — page {chunk['page']}]", [chunk["page"]]
+
     def _map_citations(self, text: str, hits: list[dict]) -> tuple[str, list[int]]:
         """[n] -> [section — page N] from metadata; invented numbers are dropped,
         so a wrong page number cannot reach the reader."""
@@ -549,6 +648,10 @@ class RagLLM:
             return ""
 
         mapped = re.sub(r"\[(\d{1,2})\]", repl, text)
+        # the same citation written twice in a row: one is enough
+        mapped = re.sub(r"(\[[^\[\]]{2,120}?—\s*(?:page|صفحة)\s*\d+\])(?:\s*\1)+", r"\1", mapped)
+        mapped = re.sub(r"[ \t]+([.,،؛;])", r"\1", mapped)
+        mapped = re.sub(r"\n{3,}", "\n\n", mapped)
         if not pages and hits:
             top = hits[0]["chunk"]
             pages.append(top["page"])
