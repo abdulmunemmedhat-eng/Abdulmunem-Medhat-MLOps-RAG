@@ -65,6 +65,24 @@ sample of that experience and the 30 are the development set. Report both; quote
 
 <!-- STATS:END -->
 
+## The three numbers
+
+These are the three to quote. Each is named with what it measures, and everything below
+this block is the detail behind them.
+
+| what it measures | questions | result |
+|---|---|---|
+| the LLM path (a provider key), the 30-question development set, after row 22 (`u07`) is re-graded | questions30 | **24/30** |
+| the six sealed questions, written after the tuning and run once on the final build | questions_unseen6 | **4/6** |
+| the deployed path with no key and no model | questions30 | **23/30** |
+
+Three different measurements, not three versions of one: the first is what a keyed demo
+does on the development set, the second is the one-shot sample closest to a new question
+from a judge, and the third is what the app does when no key is configured. The six-question
+run is the one recorded in `reports/eval_unseen6.csv`, whose rows carry the extractive
+path's own fields (`best_dense`, `best_bm25`) and no provider or latency column, so read it
+as the no-key path's run.
+
 ## Branches
 
 | branch | what it is | needs a key |
@@ -659,6 +677,11 @@ from the answer cache in about 2 s, with no provider call at all.
 
 ## Known limitations
 
+- **A question of four words or fewer is read with the question before it.** A short
+  prompt is handed to the rewrite step together with the previous question, so it can be
+  read as a continuation of it: «مين مؤسسة المجتمع؟» asked straight after «مين مؤسس شركة
+  أبل؟» can be rewritten into a question about Apple and refused. Start a new topic with
+  «امسح الشات», or ask the question as a full sentence.
 - **A second sidebar click cancels the answer in flight.** One session answers one question at
   a time, so pressing another example before the first answer arrives stops that run: the first
   question stays in the transcript with no answer under it. Measured live on 2026-12-21: a foreign
