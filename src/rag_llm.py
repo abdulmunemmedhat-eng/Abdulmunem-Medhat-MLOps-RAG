@@ -26,7 +26,7 @@ import faiss
 import numpy as np
 
 from .providers import Provider, ProviderError, ProviderTimeout, RateLimited, get_provider
-from .rag import BM25, tokenize
+from .rag import BM25, tokenize, NEAR_TOPIC, ALSO_AR, ALSO_EN
 
 ROOT = Path(__file__).resolve().parent.parent
 INDEX_DIR = ROOT / "data" / "index"
@@ -567,7 +567,12 @@ class RagLLM:
         chunk = next((h["chunk"] for h in ordered if self.CHANNEL_CHUNK.search(h["chunk"]["text"])), None)
         if chunk is None and hits:
             chunk = hits[0]["chunk"]
-        text = self.REFUSAL_AR if self._lang(question) == "ar" else self.REFUSAL_EN
+        # same rule as the extractive path: a question near the file still leaves with
+        # something to do, a foreign one gets one clean line
+        if self._lang(question) == "ar":
+            text = self.REFUSAL_AR + (("\n" + ALSO_AR) if NEAR_TOPIC.search(question) else "")
+        else:
+            text = self.REFUSAL_EN + (("\n" + ALSO_EN) if NEAR_TOPIC.search(question) else "")
         if chunk is None:
             return text, []
         return f"{text} [{chunk['section']} — page {chunk['page']}]", [chunk["page"]]

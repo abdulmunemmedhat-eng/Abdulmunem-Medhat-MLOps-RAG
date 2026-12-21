@@ -426,6 +426,23 @@ CHANNELS_AR = ("واتساب وتيليجرام وديسكورد (كل القن�
                "أو راسلهم على hello@mlopsmena.com")
 CHANNELS_EN = ("the community channels (WhatsApp, Telegram, Discord) or hello@mlopsmena.com")
 
+# Offered on every refusal: grounded pointers a reader can act on, so a question the
+# file cannot answer still gets something useful instead of a dead end.
+ALSO_AR = ("بس اللي عندي وممكن يفيدك: كورسات مجانية (صفحة 9)، ورودمابات تعلّم مجانية "
+           "(صفحة 11)، ومنتورينج فردي مجاني للأعضاء (صفحة 17).")
+ALSO_EN = ("What I do have: free courses (page 9), free learning roadmaps (page 11), "
+           "and free one-to-one mentorship for community members (page 17).")
+
+
+# The words that make a refused question *near* the file rather than foreign to it:
+# somebody asking about a scholarship, a course, a certificate or a price is asking
+# about what the community offers, so a refusal can still point somewhere useful.
+NEAR_TOPIC = re.compile(
+    r"منح|كورس|كورسات|دور[ةه]|شهاد|فلوس|سعر|أسعار|اسعار|دفع|استشار|رودماب|مسار|"
+    r"مجتمع|تدريب|عضو|عضوي|تطوع|فعاليات|ورش|مدرس|مدرب|"
+    r"scholarship|grant|course|certificat|refund|price|payment|pay\b|roadmap|"
+    r"community|training|membership|mentor|event|workshop|academy",
+    re.I)
 
 @dataclass
 class Query:
@@ -1546,16 +1563,27 @@ class Rag:
         }
 
     def _idk(self, q: Query, ranked: list[dict], scored: list[dict] | None = None) -> dict:
+        # A question that is somebody else's entirely (pizza, football, the weather) gets
+        # one clean line and the channels. Only a question that is *near* the file - it
+        # names something the community actually offers - also gets the pointers, so a
+        # reader who asked about the community still leaves with something to do.
+        near = bool(NEAR_TOPIC.search(q.text))
         if q.lang == "ar":
             if q.egyptian:
                 body = (f"معرفش. البيانات اللي عندي عن MLOps MENA بس، والسؤال ده برّه نطاقها.\n"
                         f"تقدر تسأل المجتمع نفسه: {CHANNELS_AR}.")
+                if near:
+                    body += f"\n{ALSO_AR}"
             else:
                 body = (f"لا أعرف. بياناتي تغطي MLOps MENA فقط، وهذا السؤال خارج نطاقها.\n"
                         f"يمكنك سؤال المجتمع مباشرة: {CHANNELS_AR}.")
+                if near:
+                    body += f"\n{ALSO_AR}"
         else:
             body = ("I don't know. My data only covers MLOps MENA, and this question is outside it.\n"
                     f"Ask the community: {CHANNELS_EN}.")
+            if near:
+                body += f"\n{ALSO_EN}"
         return {"question": q.text, "lang": q.lang, "egyptian": q.egyptian, "answer": body,
                 "evidence": "", "refused": True, "section": "", "page": None, "chunk_id": "",
                 "score": 0.0, "coverage": 0.0, "unknown_ratio": round(q.unknown_ratio, 2),

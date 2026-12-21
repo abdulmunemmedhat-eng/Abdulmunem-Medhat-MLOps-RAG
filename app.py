@@ -137,7 +137,10 @@ AR = {
     "caption": "إجابات من قاعدة معرفة المجتمع، ومع كل إجابة القسم ورقم الصفحة من الملف.",
     "placeholder": "اكتب سؤالك عن المجتمع أو الكورسات أو الجلسات أو خرائط التعلّم...",
     "clear": "امسح الشات",
-    "examples": "أمثلة",
+    "examples": "أسئلة بيجاوبها",
+    "examples_note": "دي ستة أمثلة على اللي بجاوبه. تقدر تسأل بأي صياغة تانية.",
+    "catalog": "كل الأسئلة اللي بيجاوبها",
+    "catalog_note": "مقسمة حسب الموضوع. دوس على أي سؤال.",
     "sources": "المصادر",
     "passage": "المقطع الأصلي من الملف",
     "extractive": "إجابة استخراجية (بدون مفتاح)",
@@ -150,7 +153,10 @@ AR = {
 }
 EN = {
     "clear": "Clear chat",
-    "examples": "Examples",
+    "examples": "Questions it answers",
+    "examples_note": "Six of the questions it handles. Ask it in your own words.",
+    "catalog": "Every question it answers",
+    "catalog_note": "Grouped by topic. Click any question.",
     "sources": "Sources",
     "passage": "Source passage from the PDF",
     "fallback": "The model is unavailable right now - these are the 3 closest passages from the file itself, not a written answer.",
@@ -162,10 +168,20 @@ EN = {
 EXAMPLES = [
     "مين مؤسسة المجتمع؟",
     "كورس MLOps Practitioner بكام؟",
-    "فيه شهادة للكورس المجاني؟",
-    "What is the refund policy for paid courses?",
-    "How long does the Basic MLOps Engineer roadmap take?",
+    "إزاي أستلم شهادة الكورس؟",
+    "الفلوس بترجع في كام يوم؟",
+    "رودماب Basic MLOps Engineer بياخد قد إيه؟",
+    "إيه الخدمات اللي بيقدمها للشركات؟",
 ]
+
+# The full catalogue, grouped by topic, so a visitor does not have to invent a question.
+# Every entry here was checked against the extractive path (the stricter of the two):
+# if it answers there, the deployed dense path answers it too.
+CATALOG_PATH = Path(__file__).resolve().parent / "data" / "question_catalog.json"
+try:
+    CATALOG = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
+except Exception:                             # noqa: BLE001 - a missing catalogue must not break the app
+    CATALOG = []
 
 # Optional warm start (PREWARM=1, off by default so the Streamlit deployment is
 # untouched): answer the sidebar examples once in a background thread, so the first
@@ -431,10 +447,20 @@ with st.sidebar:
         st.rerun()
     st.divider()
     st.markdown(f"**{AR['examples']}**")
-    for example in EXAMPLES:
-        if st.button(example, use_container_width=True):
-            st.session_state.pending = example
+    st.caption(AR["examples_note"])
+    for _i, _example in enumerate(EXAMPLES, 1):
+        if st.button(f"{_i}. {_example}", use_container_width=True):
+            st.session_state.pending = _example
             st.rerun()
+    if CATALOG:
+        st.markdown(f"**{AR['catalog']}**")
+        st.caption(AR["catalog_note"])
+        for _t, _topic in enumerate(CATALOG):
+            with st.expander(_topic["topic"]):
+                for _j, _q in enumerate(_topic["questions"]):
+                    if st.button(_q, key=f"cat-{_t}-{_j}", use_container_width=True):
+                        st.session_state.pending = _q
+                        st.rerun()
 
 st.markdown('<h1 dir="rtl" style="text-align:right;font-size:2.1rem;margin-bottom:0.1rem">'
             'مساعد <span dir="ltr">MLOps MENA</span></h1>', unsafe_allow_html=True)
