@@ -577,6 +577,18 @@ if prompt:
                        "passage": passage,
                        "extras": extras,
                        "mode": f'extractive · page {result["page"] or "-"}'}
+    # A founder question about another organisation is not this community's to answer:
+    # the team table's founder row is the community's. The same words asked about a
+    # company were answered with the community founder's name, and the pinned answer
+    # was not the only path that did it - the extractive answer that replaces a model
+    # decline read the same table. So the check sits on the question here, where every
+    # path meets, and the reader gets the same one-line refusal a foreign question gets.
+    from src.rag_llm import final_answer_gate
+    _gated_text, _gated_state = final_answer_gate(prompt, payload["content"])
+    if _gated_state:
+        payload = {"content": _gated_text, "state": _gated_state,
+                   "arabic": bool(re.search(r"[\u0600-\u06FF]", prompt)),
+                   "sources": [], "passage": "", "mode": ""}
     with st.chat_message("assistant"):
         if fell_back and llm is None:
             st.warning(AR["fallback"] if payload["arabic"] else EN["fallback"])

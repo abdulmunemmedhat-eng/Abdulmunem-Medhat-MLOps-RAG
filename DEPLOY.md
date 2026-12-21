@@ -71,7 +71,8 @@ tries to add it. Checked on 2026-12-20, from the clone and from GitHub's API:
 
 - `git log --all -- .github` prints nothing, and so does
   `git log --all --diff-filter=A -- '.github/**'`: no commit has ever added a path under
-  `.github/`, across all 129 commits on all refs (`git rev-list --all --count`).
+  `.github/`, across all commits on all refs (run `git rev-list --all --count` yourself; the number
+  moves with every commit, so it is not written here).
 - `GET /repos/abdulmunemmedhat-eng/Abdulmunem-Medhat-MLOps-RAG/contents/.github` answers **404**.
 - The recursive tree of `main` (`/git/trees/main?recursive=1`) lists **110 entries** with
   `truncated: false`, and none of them starts with `.github`.

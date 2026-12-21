@@ -85,3 +85,26 @@ def test_founder_rule_on_other_organisations():
         assert rag._founder_answer(q) is None, q
     for q in ["مين اللي أسس المجتمع؟", "who founded MLOps MENA?"]:
         assert rag._founder_answer(q) is not None, q
+
+
+def test_a_foreign_founder_question_is_refused_on_every_path():
+    """The scope check is on the question, so it holds whichever path answered.
+
+    «مين مؤسس شركة مايكروسوفت؟» came back as "المؤسسة: م. آية ناصر سلامة" with
+    page 5 under it: the model declined, the app replaced the decline with the
+    extractive answer, and that path has no community check of its own.
+    """
+    from src.rag_llm import foreign_founder_question, final_answer_gate, refusal_text
+    for q in ["مين مؤسس شركة مايكروسوفت؟", "مين مؤسس جوجل؟", "مين مؤسسة البيتزا؟",
+              "مين مؤسس شركة أبل؟", "who founded Microsoft?"]:
+        assert foreign_founder_question(q), q
+        text, state = final_answer_gate(q, "المؤسسة: آية ناصر سلامة [Team — page 5]")
+        assert state == "out_of_scope", q
+        assert text == refusal_text(q), q
+        assert "hello@mlopsmena.com" in text, q
+        assert "آية" not in text and "Aya" not in text, q
+    for q in ["مين مؤسسة المجتمع؟", "who founded the community?",
+              "who founded MLOps MENA?", "مين اللي أسس المجتمع؟", "سنة تأسيس المجتمع؟"]:
+        assert not foreign_founder_question(q), q
+        text, state = final_answer_gate(q, "answer")
+        assert (text, state) == ("answer", ""), q

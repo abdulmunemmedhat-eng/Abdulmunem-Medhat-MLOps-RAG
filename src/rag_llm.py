@@ -119,6 +119,48 @@ FOUNDER_YEAR_Q = re.compile(r"سنة|عام|امتى|إمتى|تاريخ|year|wh
 COMMUNITY_Q = re.compile(r"مجتمع|community|mlops|mena|اكاديمي|أكاديمي|academy", re.I)
 
 
+def foreign_founder_question(question: str) -> bool:
+    """A founder question about an organisation that is not this community.
+
+    The founder row in the team table is this community's. The same words asked
+    about a company came back with the community founder's name, and the pinned
+    answer was not the only path that did it: the extractive answer that replaces
+    a model decline reads the same table. The check is on the question, so every
+    path can be held to it before the reader sees the answer.
+    """
+    q = question or ""
+    return bool(FOUNDER_Q.search(q) and PERSON_Q.search(q)
+                and not FOUNDER_YEAR_Q.search(q) and not COMMUNITY_Q.search(q))
+
+
+def refusal_text(question: str, near: bool = False) -> str:
+    """The one refusal line, in the question's language, with the community channels.
+
+    Every path that refuses calls this: the model's own refusal, the extractive
+    answer that replaces a model decline, and the no-key fallback. One builder, so
+    a refusal cannot read differently depending on which path produced it.
+    """
+    if re.search(r"[\u0600-\u06FF]", question or ""):
+        return RagLLM.REFUSAL_AR + (("\n" + ALSO_AR) if near else "")
+    return RagLLM.REFUSAL_EN + (("\n" + ALSO_EN) if near else "")
+
+
+def final_answer_gate(question: str, answer: str) -> tuple[str, str]:
+    """The last check every answer passes, whichever path produced it.
+
+    Returns `(text, state)`. A founder question about an organisation that is not
+    this community is replaced with the one refusal line and the out-of-scope
+    state; every other answer comes back unchanged with an empty state.
+
+    The app calls this once, after the model path, the decline->extractive path
+    and the no-key path have each produced their answer, so the rule has one
+    implementation and no path can carry a second copy that drifts.
+    """
+    if foreign_founder_question(question):
+        return refusal_text(question), "out_of_scope"
+    return answer, ""
+
+
 def _substantive(text: str) -> bool:
     """Does this text carry an answer, or only a refusal in other words?"""
     body = re.sub(r"\[[^\[\]]{2,120}?(?:page|صفحة)\s*\d+\]", " ", text or "")
@@ -693,10 +735,7 @@ class RagLLM:
             chunk = hits[0]["chunk"]
         # same rule as the extractive path: a question near the file still leaves with
         # something to do, a foreign one gets one clean line
-        if self._lang(question) == "ar":
-            text = self.REFUSAL_AR + (("\n" + ALSO_AR) if NEAR_TOPIC.search(question) else "")
-        else:
-            text = self.REFUSAL_EN + (("\n" + ALSO_EN) if NEAR_TOPIC.search(question) else "")
+        text = refusal_text(question, bool(NEAR_TOPIC.search(question)))
         if chunk is None:
             return text, []
         return f"{text} [{chunk['section']} — page {chunk['page']}]", [chunk["page"]]

@@ -333,20 +333,36 @@ lead-in line. That is a known limitation of the no-key path, not of the LLM path
 
 ### Full set, 30 questions (4 out of scope), same pass definition as above
 
-| set | before (48 chunks, `main`) | after (61 chunks, `eval-fixes`) |
+Every number in this file belongs to one harness, and no number stands for another
+harness. This is the whole list for questions30, four numbers from four runs:
+
+| harness | questions30 |
+|---|---|
+| `eval/run_static.py`, extractive path, 61 chunks, no key (`reports/eval30_static_after.csv`) | **23/30** |
+| `eval/run_llm.py`, 19 Dec, 48-chunk corpus (`reports/eval_llm_30.csv`) | 25/30 |
+| `eval/run_llm.py`, 20 Dec, 61-chunk corpus, the run's own `pass` column (`reports/eval_llm_30_evalfixes.csv`) | 25/30 |
+| the same 20 Dec answers with row 22 re-graded under today's `eval/grade_rules.py` | **24/30** |
+
+`make verify` gates the first row at 21/30. The third and fourth rows are the same run read
+two ways: its own column is what its grader said on the day, and 24/30 is what it says after
+`u07` (row 22 below) is re-graded with the `keywords_all` rule added in `7556a9f`. The row
+is re-graded, not edited: the recorded answer names one of the three partners the file lists.
+
+| set | before (48 chunks, `main`) | after (61 chunks, `eval-fixes`, re-graded) |
 |---|---|---|
-| questions30, strict | 25/30 | **25/30** |
+| questions30, strict | 25/30 | **24/30** |
 | questions30, the 4 out-of-scope rows | 4/4 | **4/4** |
 | questions30, the 3 review questions above | 0/3 | **3/3** |
 
 Read the two columns with the grader in mind: `main`'s 25/30 was scored by the
 pre-fix grader, which gave a pass to padded and half-right answers. The same answers
 measure lower under the fixed grader in `eval/grade_rules.py`. So 25 on `main` and
-23 here are not like for like: 23 is the honest number for the extractive path, and
-the LLM run on `main` has not been re-scored under the fixed grader.
+24 here are not like for like either: 24 is the 61-chunk LLM run re-graded with the
+all-items rule, 23 is the extractive path on the same 61 chunks, and neither number
+stands for the other's harness.
 
-The count is unchanged at 25/30 and the mix moved: `t03` (refund window) and `t06`
-(video count) now pass, `u05` (how long recordings stay on YouTube) now fails. The five
+The mix moved: `t03` (refund window) and `t06` (video count) now pass, `u05` (how long
+recordings stay on YouTube) and `u07` (the partners, re-graded) now fail. The six
 failing rows are kept in the table below, failing, with the reason:
 
 - `t07` right fact ("certificates are issued in English only") but the answer writes
@@ -357,6 +373,8 @@ failing rows are kept in the table below, failing, with the reason:
   matcher does not normalise.
 - `u05` answers with the private Google Drive folder instead of the 48-hour YouTube rule.
 - `u11` right answer, phrased differently from the expected string.
+- `u07` names one of the three partners the file lists: a PASS under the run's own
+  one-keyword rule, a FAIL under `keywords_all` (see the note under the table).
 
 ### Table: 30 questions with the expected fact, the expected section and page, the real answer, and the verdict
 
@@ -387,7 +405,7 @@ Gemini on some rows because the Student plan allows 20 requests per minute).
 | 19 | en | What score do I need on each session quiz to get the certificate? | 80% or higher | Courses (catalog, December 2026) (p9); Courses (p10); FAQ / الأسئلة الشائعة (p16) | To get the certificate for the MLOps Practitioner course, you need to score at least 80% (or 80% or higher) on every session's quiz [11. FAQ / الأسئلة الشائعة — page 16][5. Kubernetes deployment strategies (2 short videos): recreate, rolling update, blue-green, canary, A/B — page 9][6. Courses — pag | PASS |
 | 20 | en | How long do paid course recordings stay on YouTube? | only the first session stays, the rest are removed 48 hours after they air | Live sessions (p13); FAQ / الأسئلة الشائعة (p16) | Paid course recordings are not on YouTube; instead, they are stored in a private Google Drive folder [5. MLOps MENA Academy - academy.mlopsmena.com — page 8]. / / [5. MLOps MENA Academy - academy.mlopsmena.com — page 8] | FAIL |
 | 21 | en | How do I pay for a paid course after I am accepted? | InstaPay or Vodafone Cash | MLOps MENA Academy - academy.mlopsmena.com (p8); Courses (catalog, December 2026) (p9) | You can pay for paid courses using InstaPay or Vodafone Cash after acceptance [6. Courses (catalog, December 2026) — page 9]. / / [6. Courses (catalog, December 2026) — page 9] | PASS |
-| 22 | en | Who are the partners of MLOps MENA? | Zomra, DevisionX and DataCamp | About the community / عن المجتمع (p2) | Courses are delivered with partner Zomra [1. About the community / عن المجتمع — page 2]. | PASS |
+| 22 | en | Who are the partners of MLOps MENA? | Zomra, DevisionX and DataCamp | About the community / عن المجتمع (p2) | Courses are delivered with partner Zomra [1. About the community / عن المجتمع — page 2]. | FAIL (re-graded) |
 | 23 | en | How many free resources are in the roadmaps? | 322 | Statistics - community size ( الأرقام) (p3); Roadmaps / خرائط التعلم (p11); Roadmaps / خرائط التعلم (p12); Appendix B - Website "What's new" (mlopsmena.com), newest first (p19) | There are 322 free resources in total across the roadmaps [7. Roadmaps / خرائط التعلم — page 11][7. Roadmaps / خرائط التعلم — page 12]. | PASS |
 | 24 | en | Which free live course does Sameh Amin teach? | AI Architecture Design, 6 live sessions | Courses (p10) | Eng. Sameh Amin teaches the free live course "AI Architecture Design", which consists of 6 live sessions [6. Courses — page 10]. | PASS |
 | 25 | en | Where can I verify a certificate? | academy.mlopsmena.com/en/verify-certificate | MLOps MENA Academy - academy.mlopsmena.com (p8); FAQ / الأسئلة الشائعة (p16) | You can verify a certificate at academy.mlopsmena.com/en/verify-certificate (with the old link being mlopsmena.com/tools/verify-certificate/). Certificates are issued as PDF files with a public verification page [5. MLOps MENA Academy - academy.mlopsmena.com — page 8]. | PASS |
@@ -396,6 +414,13 @@ Gemini on some rows because the Student plan allows 20 requests per minute).
 | 28 | en | Which roadmap should I follow if I already work in MLOps? | the Seniors roadmap | Roadmaps / خرائط التعلم (p12); FAQ / الأسئلة الشائعة (p16) | If you are already in MLOps, you should follow the MLOps Roadmap for Seniors [11. FAQ / الأسئلة الشائعة — page 16][7. Roadmaps / خرائط التعلم — page 12]. | PASS |
 | 29 | en | Who won the Champions League final? | out of scope | - | I don't know: that is outside the MLOps MENA knowledge base. You can ask the community on WhatsApp, Telegram or Discord, or email hello@mlopsmena.com [14. Upcoming — page 18] | PASS |
 | 30 | en | What is the best pizza place in Cairo? | out of scope | - | I don't know: that is outside the MLOps MENA knowledge base. You can ask the community on WhatsApp, Telegram or Discord, or email hello@mlopsmena.com [14. Upcoming — page 18] | PASS |
+
+Row 22 (`u07`) is re-graded, not recorded: the run's own grader accepted one keyword and called it a
+PASS, and `eval/grade_rules.py` with the `keywords_all` rule added in `7556a9f` fails the same answer
+because it names one of the three partners. That is the only row this table changes, so that run reads
+**24/30** here and 25/30 in its own column. A row-by-row re-grade of the whole CSV is deliberately not
+quoted: the CSV stores one answer and its cited pages per row, not the per-sentence evidence
+`grade_rules.py` scores, so its number would be a different harness's number wearing this one's name.
 
 The extractive fallback's vectors (`data/index/chunks.npy`, `sentences.npy`) are now rebuilt
 on this corpus with **fastembed** (ONNX Runtime: no torch, no GPU, no API key, no cost), and
@@ -634,6 +659,12 @@ from the answer cache in about 2 s, with no provider call at all.
 
 ## Known limitations
 
+- **A second sidebar click cancels the answer in flight.** One session answers one question at
+  a time, so pressing another example before the first answer arrives stops that run: the first
+  question stays in the transcript with no answer under it. Measured live on 2026-12-21: a foreign
+  question followed two seconds later by example 6 left the first question unanswered. Press one
+  example and wait for its answer. (Two examples that are both in the answer cache finish in about
+  two seconds each, so they do not show it.)
 - **Retrieval miss** (`t09` / #9, tool-guide count): the expected page never reaches the top 5, so no answer can be right. Documented, not tuned per question.
 - **Two sealed questions fail on one page-17 paragraph** (`s01`, `s05`, recorded in
   `reports/eval_unseen6.csv`): the paragraph that bans advertising without the organisers'
@@ -684,12 +715,17 @@ from the answer cache in about 2 s, with no provider call at all.
   and an `Internal-ish draft` marker. The cleaning pipeline drops it as an outdated duplicate of
   the CURRENT team table on page 5, so no chunk cites page 6. Its one unique line (six unnamed
   area leads) is not in the corpus; ask the community if a question needs it.
-- **One question is not deterministic across runs.** `u07` ("who are the partners") is recorded
-  PASS because the saved answer names Zomra, DevisionX and DataCamp, and the stricter
-  all-items rule in `keywords_all` confirms it. A later live run of the same question answered
-  "the partner Zomra. No other specific partners are listed", which is wrong. The corpus and the
-  citation were right; the model omitted two names it had been given. Recorded as variance, not
-  tuned away.
+- **`u07` ("who are the partners") is a FAIL under the current grader, not the PASS it carries.**
+  The row comes from `reports/eval_llm_30_evalfixes.csv`, whose answer is "Courses are delivered
+  with partner Zomra": one of the three names the file lists. That run graded it PASS because the
+  rule then accepted any one keyword. `eval/grade_rules.py` with the `keywords_all` rule added in
+  `7556a9f` fails the same answer (`zomra` is in the expected page; `devisionx` and `datacamp` are
+  absent, and the widened reading fails too), which is why row 22 is marked re-graded and the run
+  reads 24/30 in the table above instead of its own 25/30. The earlier run in
+  `reports/eval_llm_30.md` does name all three and passes the all-items rule. A later live run
+  answered "the partner Zomra. No other specific partners are listed", which is wrong: the corpus
+  and the citation were right and the model dropped two names it had been given. Recorded as
+  variance, not tuned away.
 - **Re-ranking is optional in the brief and is not a cross-encoder.** What exists is sibling
   expansion inside the same section and a 0.85 down-weight on repeated sections. The brief lists
   re-ranking as a plus; the retrieval work here went into coverage, not ordering.
