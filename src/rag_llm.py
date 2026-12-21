@@ -62,19 +62,47 @@ QUERY_SYNONYMS = {
 UNPUBLISHED = re.compile(r"غير منشور|غير معلن|مش منشور|not (?:yet )?published|not announced|"
                          r"no specific price|not given in the data", re.I)
 
+# The facts the file itself marks as unrecorded, each with the question that asks
+# about it and the line in the corpus that marks it. "Not published" is only an
+# answer when the question is one of these AND a cited passage carries that fact's
+# own marker. A marker sitting anywhere in a cited chunk is not enough: the founding
+# TODO shares a chunk with the channels, so "is advertising allowed?" was answered
+# "not published" off a marker about a different fact. Anything not in this table is
+# a retrieval miss and must read as "I don't know".
+UNPUBLISHED_FACTS: tuple[tuple[str, re.Pattern, re.Pattern], ...] = (
+    ("founding year",
+     re.compile(r"تأسس|تاسس|تأسيس|تاسيس|founded|founding|established|inception", re.I),
+     re.compile(r"Founding year:?\s*TODO", re.I)),
+    ("consultation prices",
+     re.compile(r"استشار|consultation", re.I),
+     re.compile(r"Prices:\s*not\s+published", re.I)),
+    ("company service prices",
+     re.compile(r"(?:سعر|أسعار|اسعار|price|pricing)[^\n]{0,40}(?:شرك|company|companies|خدمات|service)"
+                r"|(?:شرك|company|companies|خدمات|service)[^\n]{0,40}(?:سعر|أسعار|اسعار|price|pricing)",
+                re.I),
+     re.compile(r"Prices:\s*none\s+published", re.I)),
+    ("countries and event totals",
+     re.compile(r"دول|بلدان|countries|أحداث|احداث|events", re.I),
+     re.compile(r"(?:Countries represented|Number of events[^.]{0,40}):\s*not published", re.I)),
+)
 
-def unbacked_unpublished(answer: str, hits: list[dict]) -> bool:
-    """The answer says "not published" and no cited passage says so either.
+
+def unbacked_unpublished(answer: str, hits: list[dict], question: str = "") -> bool:
+    """The answer says "not published" and the file does not mark this fact so.
 
     A retrieval miss then reads as the file's own authority: the reader is told a
-    fact does not exist when it does. The founding year is the one fact the file
-    really does mark unrecorded (a TODO on its line), and that marker is what keeps
-    its "not published" answer legitimate.
+    fact does not exist when it does. The founding year is one of the facts the file
+    really does mark unrecorded (a TODO on its line), and that is what keeps its
+    "not published" answer legitimate.
     """
     if not UNPUBLISHED.search(answer or ""):
         return False
-    return not any(UNPUBLISHED_MARK.search(h["chunk"]["text"]) for h in hits)
-
+    for _name, asked, marked in UNPUBLISHED_FACTS:
+        if not asked.search(question or ""):
+            continue
+        if any(marked.search(h["chunk"]["text"]) for h in hits):
+            return False
+    return True
 
 
 # The brief names the founder case explicitly: the file publishes the founder, and
@@ -472,7 +500,8 @@ class RagLLM:
             # An answer cached by an older build is served without the model, so the
             # "not published" rule has to be checked here too: otherwise a wrong answer
             # written before the rule existed outlives the fix that retired it.
-            if cached and not unbacked_unpublished(cached.get("answer", ""), cached.get("hits", [])):
+            if cached and not unbacked_unpublished(cached.get("answer", ""),
+                                                    cached.get("hits", []), question):
                 cached["cached"] = True
                 return cached
         try:
@@ -543,7 +572,7 @@ class RagLLM:
         clean = text.replace(OUT_OF_SCOPE, "").strip()
         refused = OUT_OF_SCOPE in text or (bool(NO_ANSWER.search(clean)) and not UNPUBLISHED.search(clean))
         clean, pages = self._map_citations(clean, hits)
-        if not refused and unbacked_unpublished(clean, hits):
+        if not refused and unbacked_unpublished(clean, hits, question):
             # the model said the fact is not published, but no passage says so: answer
             # it as unknown instead of claiming the file lacks it
             refused = True

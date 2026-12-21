@@ -1,9 +1,10 @@
-"""A "not published" answer needs a passage that actually says so.
+"""A "not published" answer needs the file to mark THAT fact as unrecorded.
 
 The failure this locks down: asked "لو حد عايز يعمل بوست إعلان عن خدماته في المجتمع،
-ده مسموح؟", the deployed app answered "المعلومة دي غير منشورة في البيانات" and cited a
-page that says no such thing. The fact is in the file (page 17). Telling a reader a
-fact does not exist when it does is worse than saying "I don't know".
+ده مسموح؟", the deployed app answered "المعلومة دي غير منشورة في البيانات" citing page 2.
+The fact is in the file (page 17). Page 2 was cited because the founding-year TODO lives
+in the same chunk as the channels, so a marker about a different fact made the claim look
+legitimate. Telling a reader a fact does not exist when it does is worse than "I don't know".
 """
 from pathlib import Path
 import json
@@ -11,41 +12,53 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.rag_llm import unbacked_unpublished, UNPUBLISHED_MARK  # noqa: E402
+from src.rag_llm import unbacked_unpublished  # noqa: E402
 
 INDEX = Path(__file__).resolve().parent.parent / "data" / "index"
 CHUNKS = [json.loads(l) for l in
           (INDEX / "chunks_sovereigneg.jsonl").read_text().splitlines() if l.strip()]
+
+NOT_PUBLISHED = "المعلومة دي غير منشورة في البيانات."
 
 
 def _chunk(chunk_id: str) -> dict:
     return next(c for c in CHUNKS if c["chunk_id"] == chunk_id)
 
 
-def _founding_chunk() -> dict:
-    return next(c for c in CHUNKS
-                if "Founding year" in c["text"] and "TODO" in c["text"])
+def _hits(*ids: str) -> list[dict]:
+    return [{"chunk": _chunk(i), "score": 1.0} for i in ids]
 
 
-NOT_PUBLISHED = "المعلومة دي غير منشورة في البيانات."
-
-
-def test_unbacked_not_published_is_caught():
-    hits = [{"chunk": _chunk("c054"), "score": 1.0}]     # page 17 conduct, no marker
-    assert unbacked_unpublished(NOT_PUBLISHED, hits) is True
+def test_a_marker_about_another_fact_does_not_license_the_answer():
+    """c004 carries the founding TODO and the channels; the question is about ads."""
+    q = "لو حد عايز يعمل بوست إعلان عن خدماته في المجتمع، ده مسموح؟"
+    assert unbacked_unpublished(NOT_PUBLISHED, _hits("c004"), q) is True
 
 
 def test_the_founding_year_stays_unpublished():
-    """The file really does mark the founding year as unrecorded."""
-    hits = [{"chunk": _founding_chunk(), "score": 1.0}]
-    assert UNPUBLISHED_MARK.search(hits[0]["chunk"]["text"]), "the founding chunk lost its TODO"
-    assert unbacked_unpublished(NOT_PUBLISHED, hits) is False
+    for q in ["سنة تأسيس المجتمع؟", "when was the community founded?"]:
+        assert unbacked_unpublished(NOT_PUBLISHED, _hits("c004"), q) is False, q
+
+
+def test_consultation_prices_stay_unpublished():
+    q = "سعر الاستشارة كام؟"
+    assert unbacked_unpublished(NOT_PUBLISHED, _hits("c055"), q) is False
+
+
+def test_a_price_answer_needs_the_price_marker_not_just_any_marker():
+    q = "سعر الاستشارة كام؟"
+    assert unbacked_unpublished(NOT_PUBLISHED, _hits("c054"), q) is True
+
+
+def test_company_service_prices_stay_unpublished():
+    q = "أسعار خدمات الشركات إيه؟"
+    assert unbacked_unpublished(NOT_PUBLISHED, _hits("c057"), q) is False
 
 
 def test_a_normal_answer_is_left_alone():
-    hits = [{"chunk": _chunk("c054"), "score": 1.0}]
-    assert unbacked_unpublished("ممنوع الإعلان من غير إذن المنظمين.", hits) is False
+    assert unbacked_unpublished("ممنوع الإعلان من غير إذن المنظمين.", _hits("c054"),
+                                "الإعلان مسموح؟") is False
 
 
 def test_no_hits_is_unbacked():
-    assert unbacked_unpublished(NOT_PUBLISHED, []) is True
+    assert unbacked_unpublished(NOT_PUBLISHED, [], "سنة تأسيس المجتمع؟") is True
