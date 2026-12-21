@@ -1498,7 +1498,11 @@ class Rag:
         mode="extractive" -> always the no-LLM path
         """
         if mode != "extractive" and llm.available():
-            q = analyze(question)
+            _q0 = analyze(question)
+            _early = self._unpublished_founding(_q0, [])
+            if _early is not None:
+                return _early
+            q = _q0
             ranked = self.retrieve(q, k=8)
             signals = self.refusal_signals(q, ranked)
             q.unknown_ratio = signals["unknown_ratio"]
@@ -1512,6 +1516,9 @@ class Rag:
                            scored: list[dict] | None = None,
                            answer_span: str = "sentence") -> dict:
         q = q or analyze(question)
+        _early = self._unpublished_founding(q, [])
+        if _early is not None:
+            return _early
         ranked = ranked if ranked is not None else self.retrieve(q, k=8)
         # the refusal decision lives in one place (refusal_signals), so the eval
         # and the app cannot drift apart
