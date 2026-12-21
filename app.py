@@ -487,6 +487,10 @@ if prompt:
 
     payload = None
     fell_back = llm is None              # no key at all: the extractive answer is the answer
+    # True only when the extractive answer is being used because the MODEL DECLINED the
+    # question, not because the provider is down. A decline still deserves the file's
+    # answer with its page; an outage gets the short "try again" line.
+    use_extractive = False
     if llm is not None:
         try:
             # the previous turns (the current prompt is already the last entry), so a
@@ -506,7 +510,6 @@ if prompt:
             asked_arabic = bool(re.search(r"[\u0600-\u06FF]", prompt))
             with st.spinner(AR["fetching"] if asked_arabic else EN["fetching"]):
                 res = ask_llm(llm, prompt, history)
-            use_extractive = False
             if res.get("refused"):
                 # The model said it does not know. The extractive path reads the same file
                 # and cites the page it found, so ask it before the reader is told "I don't
@@ -559,7 +562,7 @@ if prompt:
                            "text": chunk["text"][:320]})
             if len(extras) == 2:
                 break
-        if llm is not None:
+        if llm is not None and not use_extractive:
             # Both providers are down. Never hand the reader raw file text as if it
             # were an answer: one short line in the question's language, and the
             # passages stay available behind the Sources expander.
