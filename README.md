@@ -693,6 +693,17 @@ from the answer cache in about 2 s, with no provider call at all.
 - **Re-ranking is optional in the brief and is not a cross-encoder.** What exists is sibling
   expansion inside the same section and a 0.85 down-weight on repeated sections. The brief lists
   re-ranking as a plus; the retrieval work here went into coverage, not ordering.
+- **The founder's name is written family-first in one table cell.** The page-5 team table
+  (`c010`) reads «آية سلامة ناصر», while the prose line on the same page (`c011`) and every
+  other mention on pages 8, 9 and 13 read «آية ناصر سلامة» / Aya Nasser Salama. The correct
+  order is Aya Nasser Salama. The founder answer is read from the table row, so it can print
+  the family-first order; the model's own answers vary between the two. Fixing it means
+  correcting the table cell and rebuilding the index, which is out of scope for this pass.
+- **Under load the app can say it cannot reach the model.** The free provider tier allows 20
+  requests a minute shared by everyone using the demo, and one question costs two calls. With
+  several readers at once the answer falls back to the short "try again in a moment" line.
+  Measured at one question every 10 seconds, that never happened; with several simultaneous
+  readers it can. Try again a minute later.
 - **OCR residue in the source**: a few short Arabic table cells are still garbled (`شهونر ساعة`, `طالت`) and one founder row keeps reversed parentheses; the text is quoted as it appears in the file.
 - **Which provider produced a number**: evaluation runs are labelled with the exact provider and model (SovereignEG/Qwen3.8-27B-FP8); the live demo runs on active keys configured in Streamlit Secrets.
 
