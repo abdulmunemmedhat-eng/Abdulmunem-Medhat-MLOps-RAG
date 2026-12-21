@@ -76,6 +76,9 @@ this block is the detail behind them.
 | the six sealed questions, written after the tuning and run once on the final build | questions_unseen6 | **4/6** |
 | the deployed path with no key and no model | questions30 | **23/30** |
 
+**The six new questions were measured on the no-key path only. The model path was not
+measured on them.**
+
 Three different measurements, not three versions of one: the first is what a keyed demo
 does on the development set, the second is the one-shot sample closest to a new question
 from a judge, and the third is what the app does when no key is configured. The six-question
