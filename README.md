@@ -47,6 +47,7 @@ stale count in the documentation is a build error, not a typo someone has to not
 | traps - LLM, strict (recorded run) | 2/5 | `reports/eval_llm_traps.csv` |
 | blind10 - LLM, strict (recorded run) | 9/10 | `reports/blind10_llm.csv` |
 | blind10 - no-LLM (recorded on the no-llm branch) | 4/10 | `reports/blind10_no_llm.csv` |
+| questions_unseen6 (6 sealed, run once on the final build) | 4/6 | `reports/eval_unseen6.csv` |
 
 `make verify` bar: **21/30** on the extractive path (`eval/run_static.py
 --fail-under 21`), from `eval/questions30.jsonl`.
@@ -634,6 +635,17 @@ from the answer cache in about 2 s, with no provider call at all.
 ## Known limitations
 
 - **Retrieval miss** (`t09` / #9, tool-guide count): the expected page never reaches the top 5, so no answer can be right. Documented, not tuned per question.
+- **Two sealed questions fail on one page-17 paragraph** (`s01`, `s05`, recorded in
+  `reports/eval_unseen6.csv`): the paragraph that bans advertising without the organisers'
+  permission and requires quiz and certificate work to be your own sits in a chunk whose
+  section label reads `12. Policies - Refunds` and whose text is English, so an Egyptian-Arabic
+  question never retrieves it. The paragraph is in the corpus; retrieval does not reach it.
+  The chunker fix is deferred to a separate pass, measured on six new questions.
+- **A "not published" answer now needs the corpus to say so.** `src/rag_llm.py` keeps that
+  answer only when a cited passage carries the file's own marker of an unrecorded fact (the
+  founding year's `TODO`, or a `not published` line such as the consultation prices). Without
+  the marker the same words are a retrieval miss wearing the file's authority, so they become
+  the ordinary refusal instead of telling the reader a fact does not exist.
 - **`t07` and `t03` were tokenizer bugs, not limits** (both fixed, see the refusal-gate
   section): `t07` ("what languages are the courses taught in") was refused because
   `languages` stemmed to `languag`, and `t03` lost the word it asks about because «فلوس» was

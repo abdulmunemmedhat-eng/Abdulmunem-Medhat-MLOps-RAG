@@ -55,6 +55,7 @@ SETS: list[tuple[str, str]] = [
     ("traps - LLM, strict (recorded run)", "reports/eval_llm_traps.csv"),
     ("blind10 - LLM, strict (recorded run)", "reports/blind10_llm.csv"),
     ("blind10 - no-LLM (recorded on the no-llm branch)", "reports/blind10_no_llm.csv"),
+    ("questions_unseen6 (6 sealed, run once on the final build)", "reports/eval_unseen6.csv"),
 ]
 
 

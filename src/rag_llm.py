@@ -37,6 +37,12 @@ CACHE_VERSION = "v8"
 CACHE_DIR = ROOT / "data" / "cache" / "answers" / CACHE_VERSION
 LOG_DIR = ROOT / "data" / "logs"
 OUT_OF_SCOPE = "[OUT_OF_SCOPE]"
+# A "not published" answer is only honest when the corpus itself marks the fact as
+# unrecorded (the founding year carries a TODO in the file). Without one of these
+# marks in a cited passage, the same words are a retrieval miss dressed as the
+# file's authority, and the reader is told a fact does not exist when it does.
+UNPUBLISHED_MARK = re.compile(r"TODO|not published|none published|not announced|"
+                              r"غير مذكورة|غير منشور|مش منشور|غير معلن", re.I)
 PROMPT_VERSION = "3"      # part of the cache key: a prompt edit never serves an old answer
 DISPLAY_VERSION = "6"     # part of the cache key: a display change retires answers too
 # Words an Egyptian-Arabic question uses for English concepts the file spells in
@@ -52,6 +58,23 @@ QUERY_SYNONYMS = {
     "مجاني": "free", "مجانية": "free", "مجانا": "free", "مجاناً": "free", "ببلاش": "free",
     "بيغطي": "covers", "محتوى": "content", "بيدرس": "instructor", "بيدرّس": "instructor",
 }
+# What the model writes when it means "the file marks this as unrecorded".
+UNPUBLISHED = re.compile(r"غير منشور|غير معلن|مش منشور|not (?:yet )?published|not announced|"
+                         r"no specific price|not given in the data", re.I)
+
+
+def unbacked_unpublished(answer: str, hits: list[dict]) -> bool:
+    """The answer says "not published" and no cited passage says so either.
+
+    A retrieval miss then reads as the file's own authority: the reader is told a
+    fact does not exist when it does. The founding year is the one fact the file
+    really does mark unrecorded (a TODO on its line), and that marker is what keeps
+    its "not published" answer legitimate.
+    """
+    if not UNPUBLISHED.search(answer or ""):
+        return False
+    return not any(UNPUBLISHED_MARK.search(h["chunk"]["text"]) for h in hits)
+
 
 
 # The brief names the founder case explicitly: the file publishes the founder, and
@@ -508,8 +531,6 @@ class RagLLM:
         # answer what it can, so the state is read from the words as well
         NO_ANSWER = re.compile(r"معرفش|لا أعرف|مش عارف|غير موجود|مش موجود|مفيش أي معلومة|"
                                r"no such|not in the knowledge base|does not exist|isn't in the (?:data|knowledge)", re.I)
-        UNPUBLISHED = re.compile(r"غير منشور|غير معلن|مش منشور|not (?:yet )?published|not announced|"
-                                 r"no specific price|not given in the data", re.I)
         # The model sometimes writes the answer and then the out-of-scope marker with a
         # second refusal under it: two replies in one bubble, one of them wrong. Keep
         # the answer when the text before the marker actually says something.
@@ -519,6 +540,12 @@ class RagLLM:
         clean = text.replace(OUT_OF_SCOPE, "").strip()
         refused = OUT_OF_SCOPE in text or (bool(NO_ANSWER.search(clean)) and not UNPUBLISHED.search(clean))
         clean, pages = self._map_citations(clean, hits)
+        if not refused and unbacked_unpublished(clean, hits):
+            # the model said the fact is not published, but no passage says so: answer
+            # it as unknown instead of claiming the file lacks it
+            refused = True
+            self._log({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "q": question,
+                       "event": "unbacked_unpublished"})
         unverified = self._unverified_tokens(clean, passages)
         if unverified and not refused:
             self._log({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "q": question,
