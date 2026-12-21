@@ -113,6 +113,10 @@ def unbacked_unpublished(answer: str, hits: list[dict], question: str = "") -> b
 FOUNDER_Q = re.compile(r"مؤسس|مؤسسة|اسس|أسس|founder|founded", re.I)
 PERSON_Q = re.compile(r"مين|منو|من هو|من هي|مين هو|اللي|اسم|who|name", re.I)
 FOUNDER_YEAR_Q = re.compile(r"سنة|عام|امتى|إمتى|تاريخ|year|when", re.I)
+# "مين مؤسسة ..." is a founder question only when it is about THIS community: the same
+# words asked about anything else ("مين مؤسسة البيتزا؟") were answered with the founder's
+# name, which is a confident answer to a question nobody asked.
+COMMUNITY_Q = re.compile(r"مجتمع|community|mlops|mena|اكاديمي|أكاديمي|academy", re.I)
 
 
 def _substantive(text: str) -> bool:
@@ -642,6 +646,8 @@ class RagLLM:
         if not (FOUNDER_Q.search(question) and PERSON_Q.search(question)):
             return None
         if FOUNDER_YEAR_Q.search(question):     # the founding YEAR is a different answer
+            return None
+        if not COMMUNITY_Q.search(question):    # not about this community: not my answer
             return None
         found = None
         for chunk in self.chunks:

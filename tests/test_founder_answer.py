@@ -40,7 +40,8 @@ def test_founder_is_named_from_the_team_row():
 
 def test_english_and_short_forms():
     rag = _rag()
-    for q in ["مين مؤسس المجتمع", "who founded the community?", "Who is the founder?"]:
+    for q in ["مين مؤسس المجتمع", "who founded the community?",
+              "مين مؤسسة مجتمع MLOps MENA؟"]:
         res = rag._founder_answer(q)
         assert res is not None, q
         assert "آية سلامة ناصر" in res["answer"], q
@@ -62,3 +63,16 @@ def test_no_cofounder_row_is_mistaken_for_the_founder():
     res = _rag()._founder_answer("مين مؤسس المجتمع؟")
     assert res is not None
     assert "Basem" not in res["answer"]
+
+
+def test_a_founder_question_about_something_else_is_not_answered():
+    """«مين مؤسسة البيتزا؟» was answered with the community's founder's name."""
+    rag = _rag()
+    for q in ["مين مؤسسة البيتزا؟", "مين مؤسس مطعم البيتزا؟", "who founded Domino's?",
+              "Who is the founder?"]:   # no community word: left to the model, not pinned
+        assert rag._founder_answer(q) is None, q
+
+
+def test_the_community_founder_still_works():
+    for q in ["مين مؤسسة المجتمع؟", "who founded the community?"]:
+        assert _rag()._founder_answer(q) is not None, q
