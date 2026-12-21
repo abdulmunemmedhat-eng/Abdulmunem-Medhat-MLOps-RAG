@@ -640,7 +640,17 @@ from the answer cache in about 2 s, with no provider call at all.
   permission and requires quiz and certificate work to be your own sits in a chunk whose
   section label reads `12. Policies - Refunds` and whose text is English, so an Egyptian-Arabic
   question never retrieves it. The paragraph is in the corpus; retrieval does not reach it.
-  The chunker fix is deferred to a separate pass, measured on six new questions.
+  The chunker fix is deferred to a separate pass, measured on six new questions. Until
+  then the app answers those two questions with the ordinary refusal («معرفش»), not with
+  "not published": the tests in `tests/test_unpublished_guard.py` lock that in and say so
+  in their own docstring, so nobody reads it as the intended behaviour.
+- **The "not published" answer is a closed list of four facts.** `UNPUBLISHED_FACTS` in
+  `src/rag_llm.py` answers "not published" only for the facts the file itself marks
+  unrecorded, each matched to the question that asks about it: the founding year (a `TODO`
+  on its line), consultation prices, company service prices, and the country and event
+  totals. A marker that belongs to a different fact never licenses the answer, and every
+  other question falls back to the ordinary refusal. Widening this list needs a new entry
+  in that table and a new test, not a wider regular expression.
 - **A "not published" answer now needs the corpus to say so.** `src/rag_llm.py` keeps that
   answer only when a cited passage carries the file's own marker of an unrecorded fact (the
   founding year's `TODO`, or a `not published` line such as the consultation prices). Without

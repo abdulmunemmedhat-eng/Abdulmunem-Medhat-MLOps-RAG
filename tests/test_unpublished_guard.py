@@ -1,4 +1,15 @@
-"""A "not published" answer needs the file to mark THAT fact as unrecorded.
+"""KNOWN LIMITATION, locked in on purpose: page 17 answers "I don't know".
+
+Two questions the file answers on page 17 ("is advertising allowed?", "what happens if
+you use AI on the quizzes?") come back as «معرفش» on the live app, because the paragraph
+that answers them sits in a chunk labelled "12. Policies - Refunds" and retrieval does not
+reach it. That is a retrieval defect, not the intended behaviour: the correct answer is in
+the corpus. These tests make sure the app says "I don't know" instead of the worse answer
+"this fact is not published", and they must be revisited when the chunker is fixed. The
+fix is recorded under Known limitations in the README and is deliberately out of scope for
+this pass.
+
+A "not published" answer needs the file to mark THAT fact as unrecorded.
 
 The failure this locks down: asked "لو حد عايز يعمل بوست إعلان عن خدماته في المجتمع،
 ده مسموح؟", the deployed app answered "المعلومة دي غير منشورة في البيانات" citing page 2.
